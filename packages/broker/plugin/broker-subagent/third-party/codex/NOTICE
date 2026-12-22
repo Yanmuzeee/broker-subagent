@@ -1,0 +1,16 @@
+OpenAI Codex
+Copyright 2025 OpenAI
+Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
+https://github.com/openai/codex/tree/c467837c262786cc769dc0152470a75457978d87/codex-rs
+
+The Broker sources use unmodified generated declarations from
+app-server-protocol/schema/typescript (renamed to .d.ts).
+Broker adapts core/src/tools/handlers/multi_agents_v2/wait.rs and
+core/src/thread_input.rs to TypeScript and MCP, with different time limits,
+conversation-scoped event delivery and compact worker summaries. Controller
+guidance adapts core/src/tools/handlers/multi_agents_spec.rs.
+The submission guidance in src/delegation.ts adapts the proactive mode and
+parallel work rules in prompts/src/model_messages/multi_agent.rs and
+core/src/tools/handlers/multi_agents_spec.rs. It reuses the host's
+UserPromptSubmit event for steered input (core/src/hook_runtime.rs).
+https://github.com/openai/codex/tree/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs

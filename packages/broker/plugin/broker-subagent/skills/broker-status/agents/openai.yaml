@@ -1,0 +1,7 @@
+interface:
+  display_name: "broker-status"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/logo.png"
+  short_description: "Check the Broker status and any restrictions for this chat."
+policy:
+  allow_implicit_invocation: false

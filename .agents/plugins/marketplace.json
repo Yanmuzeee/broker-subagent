@@ -1,0 +1,32 @@
+{
+  "name": "broker-subagent",
+  "interface": {
+    "displayName": "broker-subagent"
+  },
+  "plugins": [
+    {
+      "name": "broker-subagent",
+      "source": {
+        "source": "local",
+        "path": "./packages/broker/plugin/broker-subagent"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "broker-hooks",
+      "source": {
+        "source": "local",
+        "path": "./packages/broker/plugin/broker-hooks"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

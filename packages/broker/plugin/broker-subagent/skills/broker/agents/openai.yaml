@@ -1,0 +1,8 @@
+interface:
+  display_name: "broker-subagent"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/logo.png"
+  short_description: "Control Broker for this chat with on, off or status."
+  default_prompt: "$broker status"
+policy:
+  allow_implicit_invocation: true
