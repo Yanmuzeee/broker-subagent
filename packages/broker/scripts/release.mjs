@@ -15,7 +15,7 @@ const catalog = ".agents/plugins/marketplace.json";
 const manifest = json(join(root,catalog));
 assert.deepEqual(manifest.plugins.map(p=>p.name),["broker-subagent","broker-hooks"]);
 assert.match(version,/^\d+\.\d+\.\d+$/);
-if (process.env.RELEASE_TAG) assert.equal(process.env.RELEASE_TAG, "v"+version);
+if (process.env.RELEASE_TAG) assert.equal(process.env.RELEASE_TAG, "codex-v"+version);
 if (existsSync(out)) {
   assert.ok(existsSync(join(out,".broker-build")), "Refusing to replace a foreign release directory");
   rmSync(out,{recursive:true});

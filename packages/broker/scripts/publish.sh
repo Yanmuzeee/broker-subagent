@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Only tag pushes on main can advance stable. An older queued workflow must
+# Only codex-v tag pushes on main can advance stable. An older queued workflow must
 # never move the channel backward, even when users explicitly rerun it.
-[[ "${RELEASE_TAG:?}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "${RELEASE_TAG:?}" =~ ^codex-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 git merge-base --is-ancestor "${GITHUB_SHA:?}" origin/main
-version="${RELEASE_TAG#v}"
-dist="dist-$RELEASE_TAG"
+version="${RELEASE_TAG#codex-v}"
+dist="dist-v$version"
 (cd release && sha256sum -c SHA256SUMS)
 market=$(mktemp -d)
 tar -xf "release/broker-subagent-$version-marketplace.tar.gz" -C "$market"

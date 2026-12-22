@@ -5,7 +5,7 @@ on:
     paths: ['packages/broker/**', 'packages/shared/**', '.agents/plugins/**', '.github/workflows/codex.yml', 'docs/**', '*.md']
   push:
     branches: [main]
-    tags: ['v*.*.*']
+    tags: ['codex-v*.*.*']
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
           RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
         run: npm run release
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/codex-v')
         with:
           name: codex-release
           if-no-files-found: error
@@ -47,7 +47,7 @@ jobs:
             release/install.mjs
 
   publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/codex-v')
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 10

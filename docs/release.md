@@ -25,7 +25,7 @@ node install.mjs
 
 - 手动更新可用 `codex plugin marketplace upgrade broker-subagent` 或 `node install.mjs --update`。
 - 查看安装版本用 `codex plugin list --marketplace broker-subagent --json`。核对实际运行版本用 `$broker status`。已打开的进程可能沿用旧连接，待任务结束后重连或重启 App Server，继续原对话即可。
-- 回退到已发布的构建可用 `node install.mjs --migrate --ref dist-v0.2.21`，换成目标版本号。固定标签期间不跟随最新版本。用 `node install.mjs --migrate` 返回 stable。源码标签 `vX.Y.Z` 不包含运行产物。
+- 回退到已发布的构建可用 `node install.mjs --migrate --ref dist-v0.2.21`，换成目标版本号。固定标签期间不跟随最新版本。用 `node install.mjs --migrate` 返回 stable。源码标签 `codex-vX.Y.Z` 不包含运行产物。
 - 离线恢复可解压同版本的 `*-marketplace.tar.gz` 到长期保留的新目录，执行 `node install.mjs --migrate --local /absolute/path/to/directory`。本地市场不会自动跟随 Git。
 - 卸载时分别运行 `codex plugin remove broker-subagent@broker-subagent`、`codex plugin remove broker-hooks@broker-subagent` 和 `codex plugin marketplace remove broker-subagent`。凭据与历史由用户保管。
 
@@ -33,4 +33,4 @@ node install.mjs
 
 `main` 存放源码。当前只发布 Codex 集成。修改核心时同步更新两个 npm 清单、锁文件和 Codex 清单中的版本。钩子包独立版本，禁止在同一版本中替换内容。变更钩子时检查完整差异，更新钩子版本后在 `packages/broker` 运行 `npm run release -- --record-hooks`，提交核对过的 `hooks.lock.json`。包内保留 MIT 及适用的 Apache、ws 许可。
 
-完成[贡献指南](../.github/CONTRIBUTING.md)中的检查，在已核验的源码提交上创建 `vX.Y.Z` 标签并推送。GitHub Actions 校验标签、构建、执行离线和真实 Codex 测试，并从打包文件生成可安装市场。发布作业更新 `stable`，创建对应的 `dist-vX.Y.Z` 和 GitHub Release。仅发布作业需要写权限。禁止直接修改 stable 或移动已发布标签。仓库维护者应保护发布分支与标签。
+完成[贡献指南](../.github/CONTRIBUTING.md)中的检查，在已核验的源码提交上创建 `codex-vX.Y.Z` 标签并推送。GitHub Actions 校验标签、构建、执行离线和真实 Codex 测试，并从打包文件生成可安装市场。发布作业更新 `stable`，创建对应的 `dist-vX.Y.Z` 和 GitHub Release。仅发布作业需要写权限。禁止直接修改 stable 或移动已发布标签。仓库维护者应保护发布分支与标签。
