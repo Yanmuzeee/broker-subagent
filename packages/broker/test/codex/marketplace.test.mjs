@@ -142,3 +142,34 @@ test("Codex startup materializes the Git marketplace and keeps hook hashes stabl
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 });
+
+test("fresh Git install can immediately roll back to a pinned build and return to stable", {timeout:45000}, async()=>{
+  const tmp=await realpath(await mkdtemp(path.join(tmpdir(),"broker-ref-")));
+  const stable=path.join(tmp,"remote"), home=path.join(tmp,"user");
+  try {
+    await mkdir(stable);
+    await mkdir(home);
+    await mkdir(path.join(home,"codex"));
+    const env={HOME:home, USERPROFILE:home, CODEX_HOME:path.join(home,"codex"), PATH:process.env.PATH,
+      GIT_AUTHOR_NAME:"Test",GIT_COMMITTER_NAME:"Test",GIT_AUTHOR_EMAIL:"test@example.invalid",GIT_COMMITTER_EMAIL:"test@example.invalid",
+      GIT_TERMINAL_PROMPT:"0",GIT_CONFIG_NOSYSTEM:"1",GIT_ALLOW_PROTOCOL:"file",
+      GIT_CONFIG_COUNT:"1",GIT_CONFIG_KEY_0:"url."+pathToFileURL(stable).href+".insteadOf",
+      GIT_CONFIG_VALUE_0:"https://github.com/Yanmuzeee/broker-subagent.git",
+      HTTP_PROXY:"http://127.0.0.1:9", HTTPS_PROXY:"http://127.0.0.1:9"};
+    const git=(...args)=>exec("git",args,{cwd:stable,env});
+    for (const rel of [".agents/plugins/marketplace.json","packages/broker/plugin"]) {
+      await cp(path.join(repoRoot,rel),path.join(stable,rel),{recursive:true});
+    }
+    const plugin=path.join(stable,"packages/broker/plugin/broker-subagent/.codex-plugin/plugin.json");
+    const before=JSON.parse(await readFile(plugin,"utf8"));
+    await git("init","-q","--object-format=sha256","-b","stable");
+    await git("add","-A");await git("commit","-qm","first");await git("tag","dist-v0.1.0");
+    await writeFile(plugin,JSON.stringify({...before,version:"broker-subagent-1.0.0"}));
+    await git("add","-A");await git("commit","-qm","current");
+    const run=async(...args)=>(await exec(process.execPath,[path.join(repoRoot,"packages/broker/scripts/install.mjs"),...args],
+      {cwd:home,env,timeout:15000})).stdout;
+    assert.match(await run(),/broker-subagent-1\.0\.0/);
+    assert.ok((await run("--migrate","--ref","dist-v0.1.0")).includes(before.version));
+    assert.match(await run("--migrate"),/broker-subagent-1\.0\.0/);
+  } finally {await rm(tmp,{recursive:true,force:true,maxRetries:3});}
+});

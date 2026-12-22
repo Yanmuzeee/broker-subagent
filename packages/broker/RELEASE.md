@@ -1,5 +1,7 @@
 ## Codex
 
+This patch supports switching channels or rolling back immediately after Git installation, including before Codex has written the marketplace refresh metadata. The unchanged broker-hooks 0.1.0 package retains its existing trust when upgrading from the preceding split release.
+
 Install the prebuilt Git marketplace on each Codex host.
 
 ```sh

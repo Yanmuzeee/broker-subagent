@@ -1,6 +1,6 @@
 {
   "name": "broker-subagent",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "private": true,
   "description": "Cross-provider subagent routing for Codex",
   "type": "module",
