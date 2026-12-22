@@ -94,11 +94,25 @@ function previousSource(market) {
   const old = market.marketplaceSource;
   if (old?.sourceType === "local") return [old.source];
   if (old?.sourceType !== "git") throw Error("Cannot migrate an implicit or unmanaged marketplace.");
-  const meta = JSON.parse(readFileSync(join(market.root,".codex-marketplace-install.json"),"utf8"));
-  if (meta.sparse_paths?.length || !meta.source || meta.source.startsWith("-")) {
-    throw Error("Custom marketplace configuration. Switch it manually.");
+  // Codex writes the revision metadata on upgrade. Directly after
+  // marketplace add, the actual checkout is the only source of the ref.
+  let previousRef;
+  try {
+    const meta = JSON.parse(readFileSync(join(market.root,".codex-marketplace-install.json"),"utf8"));
+    if (meta.sparse_paths?.length || meta.source !== old.source) throw Error("Custom marketplace. Switch it manually.");
+    previousRef = meta.ref_name;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    const git = (...cmd) => execFileSync("git",["--git-dir",join(market.root,".git"),...cmd],
+      {encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+    const head = git("rev-parse","--abbrev-ref","HEAD");
+    previousRef = head === "HEAD" ? git("tag","--points-at","HEAD","--list","dist-v*") : head;
+    if (!previousRef) throw Error("Unknown Git ref. Switch this custom checkout manually.");
   }
-  return [meta.source,...(meta.ref_name ? ["--ref",meta.ref_name] : [])];
+  if (old.source !== source || (previousRef && previousRef !== "stable" && !/^dist-v\d+\.\d+\.\d+$/.test(previousRef))) {
+    throw Error("Custom Git source. Switch this marketplace manually.");
+  }
+  return [old.source,...(previousRef ? ["--ref",previousRef] : [])];
 }
 
 function main() {

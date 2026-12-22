@@ -25,7 +25,7 @@ node install.mjs
 
 - 手动更新可用 `codex plugin marketplace upgrade broker-subagent` 或 `node install.mjs --update`。
 - 查看安装版本用 `codex plugin list --marketplace broker-subagent --json`。核对实际运行版本用 `$broker status`。已打开的进程可能沿用旧连接，待任务结束后重连或重启 App Server，继续原对话即可。
-- 回退到已发布的构建可用 `node install.mjs --migrate --ref dist-v0.2.21`，换成目标版本号。固定标签期间不跟随最新版本。用 `node install.mjs --migrate` 返回 stable。源码标签 `codex-vX.Y.Z` 不包含运行产物。
+- 使用最新的安装脚本。回退到已发布的构建可用 `node install.mjs --migrate --ref dist-v0.2.21`，换成目标版本号。固定标签期间不跟随最新版本。用 `node install.mjs --migrate` 返回 stable。源码标签 `codex-vX.Y.Z` 不包含运行产物。
 - 离线恢复可解压同版本的 `*-marketplace.tar.gz` 到长期保留的新目录，执行 `node install.mjs --migrate --local /absolute/path/to/directory`。本地市场不会自动跟随 Git。
 - 卸载时分别运行 `codex plugin remove broker-subagent@broker-subagent`、`codex plugin remove broker-hooks@broker-subagent` 和 `codex plugin marketplace remove broker-subagent`。凭据与历史由用户保管。
 
