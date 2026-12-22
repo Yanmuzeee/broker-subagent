@@ -1,0 +1,23 @@
+{
+  "name": "broker-hooks",
+  "version": "broker-hooks-0.1.0",
+  "description": "Conversation controls, progress notices and manual stop for broker-subagent.",
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "broker-hooks",
+    "shortDescription": "Review and trust these three local hooks to use Broker.",
+    "longDescription": "Companion to broker-subagent. Records explicit opt-in per chat, delivers fixed notices and signals a manual stop. No network, provider credentials or background service.",
+    "category": "Productivity",
+    "developerName": "Yanmuzeee",
+    "websiteURL": "https://github.com/Yanmuzeee/broker-subagent",
+    "privacyPolicyURL": "https://github.com/Yanmuzeee/broker-subagent/blob/main/packages/broker/SECURITY.md",
+    "termsOfServiceURL": "https://github.com/Yanmuzeee/broker-subagent/blob/main/LICENSE"
+  },
+  "author": {
+    "name": "Yanmuzeee",
+    "url": "https://github.com/Yanmuzeee"
+  },
+  "homepage": "https://github.com/Yanmuzeee/broker-subagent",
+  "repository": "https://github.com/Yanmuzeee/broker-subagent"
+}

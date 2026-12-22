@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x2=".5" y2="1">
+      <stop stop-color="#3AC9FF"/><stop offset="1" stop-color="#0586ED"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-22 128 128)" fill="url(#sky)">
+    <path d="M41 119A88 88 0 0 1 215 119C188 131 68 131 41 119Z"/>
+    <path d="M41 111C-9 124 40 141 128 141S265 124 215 111C274 116 280 145 207 158A87 87 0 0 1 49 158C-24 145-18 116 41 111Z"/>
+  </g>
+</svg>

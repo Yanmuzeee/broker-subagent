@@ -1,0 +1,6 @@
+{
+  "name": "@broker/shared",
+  "private": true,
+  "type": "module",
+  "license": "MIT"
+}

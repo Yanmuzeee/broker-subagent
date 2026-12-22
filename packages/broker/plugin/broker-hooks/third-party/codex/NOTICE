@@ -1,0 +1,6 @@
+OpenAI Codex
+Copyright 2025 OpenAI
+Licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
+The submission guidance adapts proactive parallel work and mid-turn planning
+from prompts/src/model_messages/multi_agent.rs and core/src/tools/handlers/multi_agents_spec.rs.
+https://github.com/openai/codex/tree/37c4a209808a03963c1d4384cd1c64c4d2bac26f/codex-rs

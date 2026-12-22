@@ -1,0 +1,23 @@
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+*.local.toml
+secrets/
+node_modules/
+*.tsbuildinfo
+*.tgz
+__pycache__/
+*.py[cod]
+*.local.md
+
+# Distribution artifacts are built from the source tag.
+packages/broker/plugin/*/dist/
+packages/broker/plugin/*/**/assets/icon.png
+packages/broker/plugin/*/**/assets/logo.png
+/release/
+credentials.json
+broker.json
+*.pem
+*.key

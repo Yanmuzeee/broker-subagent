@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../shared",
+    "outDir": "plugin/broker-subagent/dist/shared"
+  },
+  "include": ["../shared/**/*.ts"]
+}

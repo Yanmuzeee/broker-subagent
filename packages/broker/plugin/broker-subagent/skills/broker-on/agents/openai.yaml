@@ -1,0 +1,7 @@
+interface:
+  display_name: "broker-on"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/logo.png"
+  short_description: "Enable Broker for this chat outside Ultra. You can include a task."
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,46 @@
+{
+  "name": "broker-subagent",
+  "version": "0.2.21",
+  "private": true,
+  "description": "Cross-provider subagent routing for Codex",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "agent",
+    "subagent",
+    "mcp",
+    "multi-provider"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "24.12.4",
+    "@types/ws": "8.18.1",
+    "typescript": "5.9.3",
+    "ws": "8.23.3"
+  },
+  "scripts": {
+    "build": "node scripts/clean-build.mjs && tsc -p tsconfig.shared.json && tsc -p tsconfig.json && tsc -p tsconfig.hooks.json && node scripts/stage-ws.mjs && node scripts/stage-icons.mjs",
+    "typecheck": "tsc -p tsconfig.shared.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.hooks.json",
+    "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
+    "test:codex": "npm run build && node --test --test-concurrency=1 test/codex/*.test.mjs",
+    "check": "npm run typecheck && npm test",
+    "pack:check": "npm run build && npm pack --dry-run ./plugin/broker-subagent ./plugin/broker-hooks",
+    "release": "npm run build && node scripts/release.mjs"
+  },
+  "imports": {
+    "#shared/*": "./plugin/broker-subagent/dist/shared/*.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yanmuzeee/broker-subagent.git",
+    "directory": "packages/broker"
+  },
+  "homepage": "https://github.com/Yanmuzeee/broker-subagent",
+  "bugs": {
+    "url": "https://github.com/Yanmuzeee/broker-subagent/issues"
+  }
+}

@@ -1,0 +1,309 @@
+// Real controller, Broker and worker processes. Only model responses are simulated.
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { HANDOFF_TEXT, REVIEW_TEXT, startMockProvider } from "./mock-responses.mjs";
+
+const plugin = fileURLToPath(new URL("../../plugin/broker-subagent/",import.meta.url));
+
+async function controller(home, workspace, installed = false) {
+  const child = spawn(process.env.MIXAGENTS_BROKER_CODEX_BIN ?? "codex", ["app-server","--stdio"], {
+    cwd: workspace, stdio:["pipe","pipe","ignore"],
+    env: { HOME: home, USERPROFILE: home, CODEX_HOME: home, PATH: process.env.PATH,
+      ...(!installed && { MIXAGENTS_BROKER_CONFIG: path.join(home,"broker.json"), OFFLINE_TEST_KEY:"local-only" }),
+      LANG:"C.UTF-8", HTTP_PROXY:"http://127.0.0.1:9", HTTPS_PROXY:"http://127.0.0.1:9", NO_PROXY:"127.0.0.1,localhost" },
+  });
+  const lines=readline.createInterface({input:child.stdout})[Symbol.asyncIterator]();
+  const send = value => child.stdin.write(JSON.stringify(value)+"\n");
+  const receive = async () => {
+    const {value,done}=await lines.next();
+    assert.equal(done,false,"controller closed prematurely");
+    return JSON.parse(value);
+  };
+  let id=0;
+  async function rpc(method,params) {
+    send({method,params,id:++id});
+    for (;;) {
+      const o=await receive();
+      if(o.id!==id) continue;
+      assert.ok(!o.error,method+" failed: "+JSON.stringify(o.error));
+      return o.result;
+    }
+  }
+  async function turn(threadId,text,additionalInput) {
+    const {turn:started}=await rpc("turn/start",{threadId,input:[{type:"text",text,text_elements:[]}],effort:"high"});
+    const results=[];
+    let steerId,steered=false;
+    for (;;) {
+      const o=await receive();
+      if(steerId && o.id===steerId) {
+        assert.ok(!o.error,JSON.stringify(o.error));
+        assert.equal(o.result.turnId,started.id);
+        steered=true;
+        continue;
+      }
+      if(o.id!=null) {
+        assert.equal(o.method,"mcpServer/elicitation/request");
+        assert.equal(o.params._meta?.codex_approval_kind,"mcp_tool_call");
+        assert.equal(o.params.serverName,"broker");
+        send({id:o.id,result:{action:"accept",content:null,_meta:null}});
+      }
+      if(o.method==="item/completed" && o.params.item.type==="mcpToolCall") {
+        const item=o.params.item;
+        assert.equal(item.status,"completed",JSON.stringify([item.tool, item.error, item.result?.structuredContent?.code, item.result?.structuredContent?.message]));
+        results.push(item.result.structuredContent);
+        if (additionalInput && !steerId && item.tool==="spawn_agent") {
+          steerId=++id;
+          send({id:steerId,method:"turn/steer",params:{threadId,expectedTurnId:started.id,
+            input:[{type:"text",text:additionalInput,text_elements:[]}]}});
+        }
+      }
+      if(o.method==="turn/completed") {
+        assert.equal(o.params.turn.status,"completed");
+        if (additionalInput) assert.ok(steered);
+        return results;
+      }
+    }
+  }
+  async function close() {
+    if(child.exitCode!==null || child.signalCode) return;
+    const exit=once(child,"exit");
+    child.stdin.end();
+    const timeout=setTimeout(()=>child.kill(),3000);
+    try { await exit; } finally { clearTimeout(timeout); }
+  }
+  try {
+    await rpc("initialize",{clientInfo:{name:"restart_check",version:"1"},capabilities:{experimentalApi:true}});
+    send({method:"initialized"});
+    const hooks=(await rpc("hooks/list",{cwds:[workspace]})).data[0].hooks;
+    const hook=hooks.find(h=>h.eventName==="userPromptSubmit");
+    if (installed) {
+      assert.equal(hooks.length, 3);
+      assert.ok(hooks.every(h => h.pluginId === "broker-hooks@broker-subagent" && h.trustStatus === "untrusted"));
+      assert.equal(hook?.command, 'node "$PLUGIN_ROOT/dist/switch.js"');
+    } else {
+      assert.ok(hook && hook.command.includes("switch.js") && hook.sourcePath===path.join(home,"hooks.json"));
+    }
+    if(hook.trustStatus!=="trusted") {
+      await rpc("config/batchWrite",{reloadUserConfig:true,edits:[
+        {keyPath:'hooks.state."'+hook.key+'".trusted_hash',value:hook.currentHash,mergeStrategy:"replace"},
+      ]});
+    }
+    return {rpc,turn,close};
+  } catch(error) { await close();throw error; }
+}
+
+async function configure(home,workspace,mock) {
+  const config={defaultRoute:"local",dataDir:path.join(home,"state"),workspaceRoots:[workspace],
+    routes:{local:{description:"Local test",model:"mock-worker",provider:"mock_gateway",baseUrl:mock.origin+"/worker",
+      envKey:"OFFLINE_TEST_KEY",contextWindow:600000,useWorkerCatalog:true,reasoningEffort:"max",maxAccess:"inherit"}}};
+  await writeFile(path.join(home,"broker.json"),JSON.stringify(config));
+  const command='"'+process.execPath+'" "'+path.join(plugin,"..","broker-hooks","dist","switch.js")+'"';
+  await writeFile(path.join(home,"hooks.json"),JSON.stringify({hooks:{UserPromptSubmit:[{hooks:[{type:"command",command,timeout:5}]}]}}));
+  await writeFile(path.join(home,"config.toml"),[
+    'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
+    '[model_providers.controller]','name="controller"','base_url="'+mock.origin+'/controller"','wire_api="responses"',
+    '[projects.'+JSON.stringify(workspace)+']','trust_level="trusted"',
+    '[mcp_servers.broker]','command='+JSON.stringify(process.execPath),
+    'args='+JSON.stringify([path.join(plugin,"dist","server.js")]),
+    'env_vars=["MIXAGENTS_BROKER_CONFIG","OFFLINE_TEST_KEY","PATH","HOME"]',
+  ].join("\n"));
+}
+
+test("controller and Broker restart: discover and explicitly resume the original worker, with no background replay",
+  {timeout:90_000}, async () => {
+    const home=await realpath(await mkdtemp(path.join(tmpdir(),"broker-restore-")));
+    const workspace=path.join(home,"project");
+    await mkdir(workspace);
+    let plan=[];
+    const mock=await startMockProvider(()=>plan.shift());
+    const traffic=()=>mock.responseRequests().filter(r=>r.path==="/worker/responses");
+    let app;
+    try {
+      await configure(home,workspace,mock);
+      app=await controller(home,workspace);
+      const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
+      plan=[{name:"routes",args:{}},{name:"spawn_agent",args:{cwd:workspace,task:"[[mock:thinking]] first-context-marker",name:"writer",owns:["lib/parser"]}}];
+      const [enabled,job]=await app.turn(thread,"/broker on start fixture");
+      assert.ok(enabled.enabled && job.agentId);
+      const [broker]=(await app.rpc("mcpServerStatus/list",{threadId:thread,serverName:"broker"})).data;
+      const icons=broker.serverInfo.icons;
+      assert.match(icons[0].src,/^data:image\/png;base64,/);
+      assert.equal(Object.keys(broker.tools).length,8);
+      for(const tool of Object.values(broker.tools)) assert.deepEqual(tool.icons,icons);
+      assert.ok(mock.responseRequests().every(r=>!r.rawBody.includes(icons[0].src)));
+      await mock.waitFor(r=>r.userText.includes("first-context-marker"),10000,"initial worker");
+      const held=traffic()[0];
+      assert.ok(held);
+      plan=[{name:"routes",args:{}},{name:"interrupt_agent",args:{agentId:job.agentId}}];
+      const [,stop]=await app.turn(thread,"pause the test worker");
+      assert.equal(stop.agent.status,"interrupted");
+      await app.close();
+      app=await controller(home,workspace);
+      const resumed=await app.rpc("thread/resume",{threadId:thread,excludeTurns:true});
+      assert.equal(resumed.thread.id,thread);
+      plan=[{name:"routes",args:{}},{name:"list_agents",args:{history:true}}];
+      const [,list]=await app.turn(thread,"list only");
+      assert.equal(list.agents.length,1);
+      const found=list.agents[0];
+      assert.equal(found.agentId,job.agentId);
+      assert.equal(found.status,"interrupted");
+      assert.deepEqual(found.owns,["lib/parser"]);
+      assert.equal(found.name,"writer");
+      assert.equal(found.restored,true);
+      await new Promise(r=>setTimeout(r,400));
+      assert.equal(traffic().length,1,"restoring and listing must not run any worker");
+      plan=[{name:"send",args:{agentId:found.agentId,message:"continue [[reply:resumed]]"}},
+        {name:"wait_agent",args:{agentIds:[found.agentId],timeoutMs:10000}}];
+      const [continued,finished]=await app.turn(thread,"continue explicitly");
+      assert.equal(continued.agentId,job.agentId);
+      assert.equal(finished.agents[0].output,"mock final: resumed");
+      assert.equal(traffic().length,2);
+      assert.match(traffic()[1].rawBody,/first-context-marker/);
+      assert.match(traffic()[1].userText,/continue/);
+      assert.ok(traffic()[1].tools.includes("team_message"));
+
+      // Exercise the actual parent model boundary, not just the MCP response.
+      const before=mock.responseRequests().length;
+      const pages=Math.ceil(HANDOFF_TEXT.length/4096);
+      plan=[{name:"spawn_agent",args:{cwd:workspace,task:"[[mock:report]]",name:"reviewer"}},
+        {name:"wait_agent",args:{waitForAll:true}},
+        ...Array.from({length:pages},()=>({name:"read_report",args:{}}))];
+      const [spawned,waited,...reads]=await app.turn(thread,"read the entire worker report");
+      const messages=[...(spawned.updates??[]),...(waited.updates??[])];
+      const parts=messages.filter(m=>m.kind==="review" && m.parts);
+      assert.equal(parts.map(p=>p.message.slice(0,350)).join(""),REVIEW_TEXT);
+      assert.ok(reads.map(r=>r.text).join("")===HANDOFF_TEXT);
+      assert.equal(reads.at(-1).pendingReports,undefined);
+      const controllerRequests=mock.responseRequests().slice(before).filter(r=>r.path==="/controller/responses");
+      const visible=controllerRequests.at(-1).rawBody;
+      for(const part of parts) assert.ok(visible.includes(part.message),"missing a review fragment from the controller input");
+      for(const page of reads) assert.ok(visible.includes(page.text),"missing report text from the controller input at "+page.offset);
+      assert.equal(traffic().length,4,"reading reports must not call the worker again");
+      await app.close();
+      app=await controller(home,workspace);
+      await app.rpc("thread/resume",{threadId:thread,excludeTurns:true});
+      plan=[{name:"wait_agent",args:{agentIds:[spawned.agentId]}},
+        {name:"read_report",args:{offset:reads.at(-1).offset,reportId:reads[0].reportId}}];
+      const [restored,tail]=await app.turn(thread,"read only the last page after restart");
+      assert.equal(restored.agents[0].reportId,reads[0].reportId);
+      assert.ok(tail.text.endsWith("END_OF_HANDOFF"));
+      assert.equal(traffic().length,4);
+    } finally {
+      await app?.close();
+      await mock.close();
+      await rm(home,{recursive:true,force:true});
+    }
+  });
+
+// Exercise real turn/steer and the prompt hook. A scripted controller chooses
+// the tools. The test asserts the actual model input and overlapping streams,
+// not the probability that any particular model will delegate.
+test("a steered independent goal can start before the original worker finishes", {timeout:45000}, async()=>{
+  const home=await realpath(await mkdtemp(path.join(tmpdir(),"broker-steer-")));
+  const workspace=path.join(home,"project");
+  await mkdir(workspace);
+  const addition="Also chart the loss from the existing logs.";
+  let stage=0, additionalRequest;
+  const mock=await startMockProvider(record=>{
+    if(stage===0){stage++;return {name:"routes",args:{}};}
+    if(stage===1){stage++;return {name:"spawn_agent",args:{cwd:workspace,name:"metrics",scope:"accuracy",
+      owns:["metrics.py"],task:"[[mock:thinking]] metric-fixture"}};}
+    if(stage===2){
+      if(!record.userText.includes(addition))return {hold:true};
+      additionalRequest=record;
+      stage++;
+      return {name:"spawn_agent",args:{cwd:workspace,name:"curve",scope:"plot",owns:["loss.png"],
+        task:"[[mock:thinking]] curve-fixture"}};
+    }
+    if(stage===3){stage++;return {name:"wait_agent",args:{waitForAll:true}};}
+  });
+  let app;
+  try {
+    await configure(home,workspace,mock);
+    app=await controller(home,workspace);
+    const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
+    const done=app.turn(thread,"/broker on Check the accuracy metric.",addition);
+    const worker=key=>mock.waitFor(r=>r.path==="/worker/responses" && r.userText.includes(key),15000,key);
+    const [a,b]=await Promise.race([Promise.all([worker("metric-fixture"),worker("curve-fixture")]),
+      done.then(()=>{throw new Error("Parent finished before the second dispatch");})]);
+    assert.ok(!a.closed && !b.closed);
+    assert.doesNotMatch(b.userText,/metric-fixture/);
+    const messages=additionalRequest.body.input;
+    const start=messages.findLastIndex(x=>x.role==="user"&&JSON.stringify(x).includes(addition));
+    assert.ok(start>=0);
+    const context=JSON.stringify(messages.slice(start+1).filter(x=>x.role==="developer"));
+    assert.match(context,/New input during this turn/);
+    assert.match(context,/dispatch it now/);
+    assert.ok(!context.includes(addition));
+    a.finish();b.finish();
+    const [routes,first,second,waited]=await done;
+    assert.ok(routes.enabled);
+    assert.notEqual(first.agentId,second.agentId);
+    assert.equal(second.team.running,2);
+    assert.equal(waited.agents.filter(x=>x.status==="completed").length,2);
+  } finally {
+    await app?.close();await mock.close();await rm(home,{recursive:true,force:true});
+  }
+});
+
+// A new user's local install. No hand-written MCP config, global AGENTS.md,
+// copied skills, live provider credentials or pre-existing hook trust.
+test("a fresh user can install, opt in, delegate to a configured route and switch off", {timeout:60000},async()=>{
+  const home = await realpath(await mkdtemp(path.join(tmpdir(),"broker-new-user-")));
+  const workspace = path.join(home,"project");
+  const config = path.join(home,".config","mixagents");
+  const root = fileURLToPath(new URL("../../../../",import.meta.url));
+  const plans = [];
+  const mock = await startMockProvider(()=>plans.shift());
+  let app;
+  try {
+    await mkdir(workspace);
+    await mkdir(config,{recursive:true,mode:0o700});
+    await writeFile(path.join(config,"broker.json"),JSON.stringify({defaultRoute:"custom",
+      routes:{custom:{description:"Local reader",provider:"third_party",model:"test-worker",baseUrl:mock.origin+"/worker",
+        envKey:"WORKER_API_KEY",maxAccess:"read-only"}}}));
+    await writeFile(path.join(config,"credentials.json"),JSON.stringify({WORKER_API_KEY:"mock-worker-value"}),{mode:0o600});
+    await writeFile(path.join(home,"config.toml"),[
+      'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
+      '[model_providers.controller]','name="controller"','base_url="'+mock.origin+'/controller"','wire_api="responses"',
+      '[projects.'+JSON.stringify(workspace)+']','trust_level="trusted"',
+    ].join("\n"));
+    execFileSync(process.execPath,[path.join(root,"packages/broker/scripts/install.mjs"),"--local",root],{
+      cwd:workspace,env:{PATH:process.env.PATH,HOME:home,USERPROFILE:home,CODEX_HOME:home,
+        HTTP_PROXY:"http://127.0.0.1:9",HTTPS_PROXY:"http://127.0.0.1:9",NO_PROXY:"127.0.0.1,localhost"},
+      timeout:20000,
+    });
+    app = await controller(home,workspace,true);
+    const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
+    plans.push({name:"routes",args:{}});
+    const [initial]=await app.turn(thread,"$broker status");
+    assert.equal(initial.enabled,false);
+    assert.ok(initial.routes.find(r=>r.id==="custom")?.available);
+    plans.push({name:"routes",args:{}},{name:"spawn_agent",args:{cwd:workspace,task:"[[reply:independent]]",name:"reader"}},
+      {name:"wait_agent",args:{waitForAll:true}});
+    const [enabled,worker,waited]=await app.turn(thread,"$broker-subagent:broker-on Inspect the workspace");
+    assert.equal(enabled.enabled,true);
+    assert.equal(worker.model,"test-worker");
+    assert.equal(waited.agents[0].status,"completed");
+    const delivery = [...(worker.updates ?? []),...(waited.updates ?? [])]
+      .find(update => update.kind === "completed" && update.agentId === worker.agentId);
+    assert.equal(delivery?.message,"mock final: independent");
+    const requests=mock.responseRequests().filter(r=>r.path==="/worker/responses");
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].authorization,"Bearer mock-worker-value");
+    plans.push({name:"routes",args:{}});
+    assert.equal((await app.turn(thread,"$broker-off"))[0].enabled,false);
+    assert.equal(mock.responseRequests().filter(r=>r.path==="/worker/responses").length,1);
+  } finally {
+    await app?.close();
+    await mock.close();
+    await rm(home,{recursive:true,force:true});
+  }
+});

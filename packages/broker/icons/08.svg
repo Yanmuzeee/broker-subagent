@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="rose" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#F72091"/><stop offset="1" stop-color="#FF69B5"/>
+    </linearGradient>
+    <path id="blade" d="M96 128C43 73 95 5 162 10Q172 56 131 96Z"/>
+  </defs>
+  <use href="#blade" fill="url(#rose)"/>
+  <use href="#blade" transform="rotate(90 128 128)" fill="#EF0087"/>
+  <use href="#blade" transform="rotate(180 128 128)" fill="url(#rose)"/>
+  <use href="#blade" transform="rotate(270 128 128)" fill="url(#rose)"/>
+</svg>

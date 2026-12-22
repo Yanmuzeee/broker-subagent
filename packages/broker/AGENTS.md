@@ -1,0 +1,30 @@
+# broker-subagent
+
+- Keep `src/delegation.ts`, `src/switch.ts`, `src/mcp-server.ts` and `plugin/broker-subagent/skills/broker/SKILL.md` aligned on mid-turn delegation and controller verification.
+- Keep the three command shortcuts in `plugin/broker-subagent/skills/` explicit-only and aligned with `src/switch.ts`. They must never write conversation state.
+- Keep `examples/codex-delegation.md` opt-in per conversation. Never require a minimum worker count.
+- Only `src/switch.ts` may request opt-in from explicit user controls, including inline commands. Keep `src/hook-control.ts` and `src/conversation.ts` fail-closed for Ultra and missing host effort. Never store prompt text or trust model-supplied state.
+- Keep `src/mcp-server.ts`, `src/teams.ts` and `src/app-server.ts` gated through dispatch, queue promotion and follow-ups. Only explicit urgent sends may steer. Only stop the interrupted controller’s workers. Switching off alone must let active turns finish.
+- Keep role and dependency validation in `src/teams.ts` and `../shared/coordination/handoff.ts`. Never release unresolved handoffs without explicit controller acceptance.
+- Keep `src/mailbox.ts` and `../shared/coordination/reports.ts` controller-scoped. Redact before slicing. No worker text in privileged notices. Never release dependencies on queue acceptance alone.
+- Keep `src/runtime-events.ts` conservative. Never terminate unverified terminals or unload busy threads.
+- Keep `src/progress.ts` aligned with `vendor/codex/` and the bundled `third-party/codex/` notices. Never copy raw commands, logs, diffs or reasoning into automatic progress.
+- Keep `src/parent.ts` on the private local Codex socket. Never start, resume or steer a controller. Reject stale turns, unsafe feature state or a server older than its activation marker.
+- Keep `scripts/stage-ws.mjs` aligned with the pinned WebSocket package and its license.
+- Keep `src/wait-tasks.ts` optional and connection-scoped. A cancelled wait must never cancel a worker or consume mail.
+- Keep `src/history.ts` controller-scoped. Never persist prompts, grants, credentials or replayable queues. Status reads cannot launch workers or confirm delivery. Keep transport receipts in `src/jsonrpc.ts`.
+- Keep `src/interrupt.ts`, `src/notify.ts`, `src/signals.ts` and `plugin/broker-hooks/hooks/hooks.json` aligned. Keep user-facing control wording explicit and fixed. Never echo submitted text into hook context.
+- Keep worker guidance in `src/app-server.ts` consistent on start and resume. Restrict `team_message` to the active assignment. Never let peer messages launch a turn or confer authority.
+- Keep route validation in `src/config.ts` and types in `src/types.ts` aligned with `examples/broker.subagent.json`.
+- Keep `src/image-relay.ts` private to worker processes. Never persist a relay binding or forward its capability.
+- Package the shared image protocol through `tsconfig.shared.json`; see `../shared/AGENTS.md`.
+- Preserve route caps. Derive cross-workspace access only from live Codex permissions on canonical paths, never from task arguments or a connection-wide grant.
+- Never pass credentials through assignments, tool arguments, runtime metadata, or worker shell commands.
+- Keep host permission mapping in `src/permissions.ts`. Require route opt-in and live Codex authority for Full Access. Never trust model arguments or persisted grants.
+- Count concurrent starts and follow-ups against the same per-process limit.
+- Run `npm run check` and `npm run pack:check` for Broker changes and `npm run test:codex` for App Server changes.
+- Keep core plugin, MCP and managed skill icons aligned with `icons/active.txt` through `scripts/stage-icons.mjs`. Preserve the numbers of all ten SVG sources in `icons/`.
+- Keep npm versions aligned with their Codex `<name>-<version>` manifests. Version the hooks independently.
+- Build the core and `plugin/broker-hooks/` with separate entry points. Never load core files from a trusted hook.
+- Preserve the private local protocol in `src/control-state.ts` and `src/notice-path.ts` across upgrades of either package.
+- Keep `scripts/release.mjs` and `scripts/install.mjs` aligned with both plugin IDs. Never auto-trust hooks, write secrets or restart active conversations.

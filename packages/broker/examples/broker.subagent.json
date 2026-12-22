@@ -1,0 +1,20 @@
+{
+  "defaultRoute": "gpt-subagent",
+  "maxConcurrentAgents": 12,
+  "routes": {
+    "gpt-subagent": {
+      "description": "Parallel exploration, implementation, testing, debugging and review. Supports low, medium, high, xhigh and max.",
+      "provider": "subagent_gateway",
+      "providerName": "Gateway",
+      "model": "gpt-subagent",
+      "baseUrl": "https://gateway.example/v1",
+      "envKey": "SUBAGENT_API_KEY",
+      "imageCache": "auto",
+      "contextWindow": 600000,
+      "useWorkerCatalog": true,
+      "maxOutputTokens": 384000,
+      "reasoningEffort": "max",
+      "maxAccess": "inherit"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "broker-hooks",
+  "version": "0.1.0",
+  "description": "Local Codex lifecycle hooks for Broker",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "files": [
+    ".codex-plugin",
+    "dist",
+    "hooks",
+    "LICENSE",
+    "README.md",
+    "third-party"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yanmuzeee/broker-subagent.git",
+    "directory": "packages/broker/plugin/broker-hooks"
+  },
+  "homepage": "https://github.com/Yanmuzeee/broker-subagent",
+  "bugs": {
+    "url": "https://github.com/Yanmuzeee/broker-subagent/issues"
+  }
+}

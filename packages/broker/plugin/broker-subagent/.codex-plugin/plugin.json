@@ -1,0 +1,42 @@
+{
+  "name": "broker-subagent",
+  "version": "broker-subagent-0.2.21",
+  "description": "Keep the current Codex model in charge and delegate to your configured worker provider.",
+  "author": {
+    "name": "Yanmuzeee",
+    "url": "https://github.com/Yanmuzeee"
+  },
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "subagent",
+    "mcp",
+    "multi-provider"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "broker-subagent",
+    "shortDescription": "Use parallel agents in this chat. Off by default.",
+    "longDescription": "Install broker-hooks alongside this plugin. Opt into parallel work with your chosen worker model per conversation. The controller directs and verifies results.",
+    "developerName": "Yanmuzeee",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/icon.png",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write",
+      "Interactive"
+    ],
+    "defaultPrompt": [
+      "$broker-on",
+      "$broker status",
+      "$broker-off"
+    ],
+    "websiteURL": "https://github.com/Yanmuzeee/broker-subagent",
+    "privacyPolicyURL": "https://github.com/Yanmuzeee/broker-subagent/blob/main/packages/broker/SECURITY.md",
+    "termsOfServiceURL": "https://github.com/Yanmuzeee/broker-subagent/blob/main/LICENSE"
+  },
+  "homepage": "https://github.com/Yanmuzeee/broker-subagent",
+  "repository": "https://github.com/Yanmuzeee/broker-subagent"
+}

@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "plugin/broker-hooks/dist",
+    "declaration": false
+  },
+  "include": ["src/switch.ts", "src/interrupt.ts", "src/notify.ts"]
+}

@@ -1,0 +1,7 @@
+interface:
+  display_name: "broker-off"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/logo.png"
+  short_description: "Turn off new Broker work and let running tasks finish."
+policy:
+  allow_implicit_invocation: false

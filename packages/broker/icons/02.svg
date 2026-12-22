@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="mint" x2=".8" y2=".4">
+      <stop stop-color="#00BDA1"/><stop offset="1" stop-color="#18F2CC"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#mint)" d="M11 107H56C99 107 102 42 169 42H226A18 18 0 0 1 226 78H169C151 78 138 94 124 110H226A18 18 0 0 1 226 146H124C138 162 151 178 169 178H226A18 18 0 0 1 226 214H169C102 214 99 149 56 149H11Q8 149 8 146V110Q8 107 11 107Z"/>
+</svg>

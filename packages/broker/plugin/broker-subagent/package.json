@@ -1,0 +1,40 @@
+{
+  "name": "broker-subagent",
+  "version": "0.2.21",
+  "description": "Run Codex subagents across configured model providers",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "agent",
+    "subagent",
+    "mcp",
+    "multi-provider"
+  ],
+  "files": [
+    ".codex-plugin",
+    ".mcp.json",
+    "assets",
+    "dist",
+    "skills",
+    "third-party",
+    "LICENSE",
+    "README.md"
+  ],
+  "private": true,
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "imports": {
+    "#shared/*": "./dist/shared/*.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yanmuzeee/broker-subagent.git",
+    "directory": "packages/broker/plugin/broker-subagent"
+  },
+  "homepage": "https://github.com/Yanmuzeee/broker-subagent",
+  "bugs": {
+    "url": "https://github.com/Yanmuzeee/broker-subagent/issues"
+  }
+}
