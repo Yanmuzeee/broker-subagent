@@ -1,4 +1,4 @@
-[English](README.md) · [安全说明](SECURITY.md) · [设计说明（英文）](docs/design.md)
+**简体中文** · [English](README.md) · [安全说明](SECURITY.md) · [设计说明（英文）](docs/design.md)
 
 # broker-subagent
 
@@ -74,6 +74,18 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 - `MIXAGENTS_BROKER_DATA_DIR`：配置未设置 `dataDir` 时使用的状态目录。默认 Linux/macOS 为 `~/.local/state/mixagents-broker`（或 `$XDG_STATE_HOME/mixagents-broker`），Windows 为 `%LOCALAPPDATA%\MixAgents\Broker`。
 - `MIXAGENTS_BROKER_CODEX_BIN`：配置未设置 `codexBin` 时使用的 Codex 可执行文件。默认为 `PATH` 中的 `codex`。Windows 上通过 npm 安装的 Codex 会解析到同版本的原生 `codex.exe`，而不是 `.cmd`/`.ps1` shim。
 - `MIXAGENTS_BROKER_CREDENTIALS_JSON`：上述私有凭据映射。
+
+### Windows
+
+| 用途 | 默认位置 |
+| --- | --- |
+| 路由配置 | `%APPDATA%\MixAgents\broker.json` |
+| 工作线程和历史 | `%LOCALAPPDATA%\MixAgents\Broker` |
+| 对话开关和通知 | `%USERPROFILE%\.local\state\mixagents-broker\enabled` 和 `notices` |
+
+在 Windows 上，请通过启动器或密钥管理器为 Broker 进程注入 `MIXAGENTS_BROKER_CREDENTIALS_JSON`。Broker 不会自动读取 `%APPDATA%\MixAgents\credentials.json`。请勿把密钥写入路由文件或提交到仓库。
+
+如有多个 Codex 版本，可通过 `codexBin` 指定 `codex.exe` 的完整路径。安装和验证步骤见[Windows 开发预览](../../README.md#windows)。
 
 ## 对话开关
 

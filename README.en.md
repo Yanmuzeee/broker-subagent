@@ -1,4 +1,4 @@
-[简体中文](README.md)
+[简体中文](README.md) · **English**
 
 # broker-subagent
 
@@ -19,6 +19,39 @@ This single repository contains:
 
 Codex is the only supported integration today. Claude Code, DSH, and WorkBuddy are possible
 future targets only; they are not implemented or supported.
+
+## Windows
+
+**Developer preview** · The `windows-support` branch supports building and testing from source on Windows. The steps below install both plugins in a separate Codex test directory. Verify conversation controls and worker command approvals before using the plugins for daily work.
+
+### Build from source
+
+Use Node.js 22.19 or later, npm, and Git. Check out `windows-support` and run these commands one at a time in PowerShell from the repository root. If a command fails, resolve the error before continuing.
+
+```powershell
+npm --prefix packages/broker ci --ignore-scripts --no-audit --no-fund
+npm --prefix packages/broker run check
+npm --prefix packages/broker run pack:check
+```
+
+`check` type-checks the TypeScript code, builds the plugins, and runs the unit tests. The tests use local fixtures and require no API key. `pack:check` previews the contents of both plugin packages. If Windows denies permission to create a directory symlink, the affected tests use a directory junction to exercise the same workspace boundary checks.
+
+### Try a separate installation
+
+Use a Codex CLI with plugin marketplace and `/hooks` support. Open a new PowerShell window in the same repository root. Make sure the test directory below is unused before running these commands.
+
+```powershell
+$testHome = Join-Path $env:LOCALAPPDATA 'MixAgents\broker-test-codex'
+New-Item -ItemType Directory -Path $testHome -ErrorAction Stop | Out-Null
+$env:CODEX_HOME = $testHome
+codex.exe plugin marketplace add "$PWD"
+codex.exe plugin add broker-subagent@broker-subagent --json
+codex.exe plugin add broker-hooks@broker-subagent --json
+```
+
+Check that both install commands report a plugin name and version. Other windows retain their usual Codex settings when you close this one. The test directory remains on disk. `CODEX_HOME` isolates Codex settings and plugins. Broker routes and runtime data still use [their own default paths](packages/broker/README.md#windows).
+
+**Known limitations** · Some Windows hosts fail to expand `$PLUGIN_ROOT` in hook commands. Even if `/hooks` shows the commands as trusted, verify activation with `$broker-on` and `$broker-status` in a new conversation. If workers repeatedly request approval for read-only commands, inspect the approval log. Check both behaviors separately after installation.
 
 ## Quickstart (Linux and SSH hosts)
 

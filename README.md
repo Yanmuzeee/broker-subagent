@@ -1,4 +1,4 @@
-[English](README.en.md)
+**简体中文** · [English](README.en.md)
 
 # broker-subagent
 
@@ -7,6 +7,39 @@ Broker 让主会话继续使用你在 Codex 里选择的模型，把探索、实
 **当前支持 Codex。** 核心插件管理工作线程和四个快捷入口，独立的钩子插件负责对话开关、通知和手动停止。两者可以分别更新。
 
 调度、依赖、交付和图片复用模块可供后续集成共享。Claude Code、DSH 和 WorkBuddy 尚未接入。见[集成边界](docs/integrations.md)。
+
+## Windows
+
+**开发预览** · `windows-support` 分支可在 Windows 上从源码构建和测试。下面的步骤会安装两个插件到独立的 Codex 测试目录。日常使用前还需验证会话开关和子代理命令审批。
+
+### 从源码构建
+
+准备 Node.js 22.19 或更高版本、npm 和 Git。检出 `windows-support` 分支，在仓库根目录打开 PowerShell 并依次运行以下命令。任一步出错时，先检查报错再继续。
+
+```powershell
+npm --prefix packages/broker ci --ignore-scripts --no-audit --no-fund
+npm --prefix packages/broker run check
+npm --prefix packages/broker run pack:check
+```
+
+`check` 会检查 TypeScript 类型、构建插件并运行单元测试。测试使用本地模拟服务，无需 API 密钥。`pack:check` 会预览两个插件的打包内容。若 Windows 拒绝创建目录符号链接，相关测试会改用目录联接（junction），继续检查工作区边界。
+
+### 在独立目录试装
+
+使用支持插件市场和 `/hooks` 的 Codex CLI。在新的 PowerShell 窗口中进入同一仓库根目录，确认下方测试目录尚未使用，再运行以下命令。
+
+```powershell
+$testHome = Join-Path $env:LOCALAPPDATA 'MixAgents\broker-test-codex'
+New-Item -ItemType Directory -Path $testHome -ErrorAction Stop | Out-Null
+$env:CODEX_HOME = $testHome
+codex.exe plugin marketplace add "$PWD"
+codex.exe plugin add broker-subagent@broker-subagent --json
+codex.exe plugin add broker-hooks@broker-subagent --json
+```
+
+确认两条安装命令都返回了插件名称和版本。关闭这个窗口后，其他窗口仍使用原来的 Codex 配置。测试目录会保留。`CODEX_HOME` 仅隔离 Codex 的配置和插件，Broker 的路由与运行数据仍使用[各自的默认路径](packages/broker/README.zh-CN.md#windows)。
+
+**已知限制** · 部分 Windows 环境无法在钩子命令中展开 `$PLUGIN_ROOT`。如果 `/hooks` 显示已信任，仍需在新对话中用 `$broker-on` 和 `$broker-status` 确认开关生效。子代理若反复请求执行只读命令，请检查命令审批记录。安装成功本身无法验证这两项行为。
 
 ## 快速开始（Linux 与 SSH 主机）
 

@@ -1,4 +1,4 @@
-[简体中文](README.zh-CN.md) · [Security](SECURITY.md) · [Design](docs/design.md)
+[简体中文](README.zh-CN.md) · **English** · [Security](SECURITY.md) · [Design](docs/design.md)
 
 # broker-subagent
 
@@ -123,6 +123,18 @@ Environment variables:
   set. Default: `codex` on `PATH`. On Windows, an npm-managed install resolves
   to its native `codex.exe` instead of the `.cmd`/`.ps1` shim.
 - `MIXAGENTS_BROKER_CREDENTIALS_JSON`: private credential map described above.
+
+### Windows
+
+| Purpose | Default location |
+| --- | --- |
+| Routes | `%APPDATA%\MixAgents\broker.json` |
+| Worker runtimes and history | `%LOCALAPPDATA%\MixAgents\Broker` |
+| Conversation controls and notifications | `enabled` and `notices` under `%USERPROFILE%\.local\state\mixagents-broker` |
+
+On Windows, use a launcher or secret manager to supply `MIXAGENTS_BROKER_CREDENTIALS_JSON` to the Broker process. Broker does not automatically read `%APPDATA%\MixAgents\credentials.json`. Keep secrets out of the route file and source control.
+
+If multiple Codex versions are installed, set `codexBin` to the full path of `codex.exe`. See the [Windows developer preview](../../README.en.md#windows) for installation and verification.
 
 ## Conversation controls
 
