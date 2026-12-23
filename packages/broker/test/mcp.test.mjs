@@ -585,7 +585,13 @@ test("team waits keep edits local and wake on decisions, and keep other chats is
 
 test("waiting on the team delivers previously queued completions once and keeps large handoffs retrievable", () => crew(3, async ({spawn,rpc}) => {
   const jobs=await spawn({tasks:[1,2,3].map(i=>({task:i+"x".repeat(12000)+"TAIL"}))});
-  await new Promise(r=>setTimeout(r,150));
+  // A status snapshot does not consume mail. Wait for the actual precondition
+  // instead of assuming that all three completions fit a fixed time slice.
+  const deadline = Date.now() + 10000;
+  while ((await rpc("list_agents",{})).agents.filter(a=>a.status==="completed").length !== 3) {
+    assert.ok(Date.now() < deadline, "Missing queued completion");
+    await new Promise(r=>setTimeout(r,30));
+  }
   const compact = await rpc("wait_agent",{waitForAll:true});
   assert.equal(compact.reason,"finished");
   assert.equal(compact.agents.length,3);
@@ -875,8 +881,9 @@ test("off or a changed permission cancels only the queued follow-up", () => crew
   const b=await spawn({task:"delayed finish"});
   await rpc("send",{agentId:b.agentId,message:"do not run"});
   await submit(app.root,"one","/broker off");
+  await writeFile(path.join(app.workspace,"allow-finish"),"");
   const final=await wait([a,b]);
-  assert.ok(final.agents.every(x=>x.status==="completed" && x.output.startsWith("result:delayed finish") && !x.pendingMessages));
+  assert.ok(final.agents.every(x=>x.status==="completed" && x.output.startsWith("result:delayed finish") && !x.pendingMessages),JSON.stringify(final));
 }));
 
 test("explicit inline controls use the same live check, preserve the task and never publish it", async () => {

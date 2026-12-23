@@ -123,6 +123,8 @@ Ultra mode always disables Broker. If an explicit on request stays off, confirm
 
 ### Windows limitations and troubleshooting
 
+Windows workers prefer MXC where supported. Codex may prompt for a workspace read if it cannot run the command inside the sandbox. See [sandbox limits](packages/broker/SECURITY.md).
+
 - If `$broker status` reports `missingEnvironment`, check the environment of the process that started Codex. If PowerShell blocks the npm `codex.ps1` shim, use `codex.cmd`.
 - If a worker cannot start, verify that Node.js and Codex are on `PATH`. For custom launchers set `MIXAGENTS_BROKER_CODEX_BIN` to the absolute path of `codex.exe`.
 - On Windows, `parentDelivery: "fallback"` is expected. The controller receives reports via `wait_agent` and `read_report`. Interactive approvals require MCP elicitation. A request that cannot be presented is declined.

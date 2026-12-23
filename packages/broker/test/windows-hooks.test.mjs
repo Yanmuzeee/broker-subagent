@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ const hash = text => createHash("sha256").update(text).digest("hex");
 
 // Exercise both Windows launchers on Windows. On other hosts run the exact same
 // Node payload, including import from an ESM package with top-level await.
-const launchers = process.platform === "win32" ? ["cmd", "powershell"] : ["node"];
+const launchers = process.platform === "win32" ? ["cmd", "powershell.exe", "pwsh.exe"] : ["node"];
 for (const shell of launchers) {
   test("Windows hook entry points with spaces and shell metacharacters via " + shell, async () => {
     const home = await mkdtemp(path.join(tmpdir(), "broker-hooks-"));
@@ -23,29 +23,29 @@ for (const shell of launchers) {
       const command = hooks[name][0].hooks[0].commandWindows;
       const [bin, ...args] = shell === "cmd"
         ? [process.env.ComSpec, "/d", "/s", "/c", '"' + command + '"']
-        : shell === "powershell"
-          ? ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command]
+        : shell.endsWith(".exe")
+          ? [shell, "-NoProfile", "-NonInteractive", "-Command", command]
           : [process.execPath, "-e", /^node -e "([^"]+)"$/.exec(command)[1]];
-      const result = spawnSync(bin, args, {
-        windowsVerbatimArguments: shell === "cmd",
-        cwd: home, encoding: "utf8", timeout: 15000,
-        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: home,
-          USERPROFILE: home, PLUGIN_ROOT: root, TEMP: home, TMP: home },
-        input: JSON.stringify({ hook_event_name: name, session_id: "session", turn_id: "turn", ...payload }),
+      const env = { HOME:home, USERPROFILE:home, PLUGIN_ROOT:root };
+      for (const key of ["PATH","SystemRoot","SystemDrive","ComSpec","WINDIR","PATHEXT","TEMP","TMP","ProgramFiles","ProgramData","PSModulePath"]) {
+        if (process.env[key]) env[key] = process.env[key];
+      }
+      return new Promise((resolve,reject) => {
+        const child = execFile(bin, args, { windowsVerbatimArguments: shell === "cmd",
+          cwd: home, timeout: 15000, env }, (err,stdout) => err ? reject(err) : resolve(stdout.trim()));
+        child.stdin.once("error",reject);
+        child.stdin.end(JSON.stringify({ hook_event_name: name, session_id: "session", turn_id: "turn", ...payload }));
       });
-      assert.ifError(result.error);
-      assert.equal(result.status, 0, result.stderr);
-      return result.stdout.trim();
     }
     try {
       await cp(source, root, { recursive: true });
-      assert.match(run("UserPromptSubmit", { prompt: "$broker-on test" }), /enable Broker/);
+      assert.match(await run("UserPromptSubmit", { prompt: "$broker-on test" }), /enable Broker/);
       assert.ok((await readFile(marker, "utf8")).endsWith(" new " + hash("turn")));
-      assert.match(run("PostToolUse", { tool_name: "mcp__broker__wait_agent",
+      assert.match(await run("PostToolUse", { tool_name: "mcp__broker__wait_agent",
         tool_response: { pendingReports: ["test"] } }), /unread reports/);
-      assert.equal(run("Interrupt"), "");
+      assert.equal(await run("Interrupt"), "");
       assert.equal(await readFile(marker + ".stop", "utf8"), hash("turn"));
-      assert.match(run("UserPromptSubmit", { prompt: "$broker-off" }), /disable Broker/);
+      assert.match(await run("UserPromptSubmit", { prompt: "$broker-off" }), /disable Broker/);
       await assert.rejects(readFile(marker), { code: "ENOENT" });
     } finally {
       await rm(home, { recursive: true, force: true, maxRetries: 5 });

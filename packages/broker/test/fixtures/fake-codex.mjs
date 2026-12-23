@@ -12,6 +12,7 @@
 
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -340,6 +341,12 @@ function startTurn(thread, text) {
       }, 600);
     } else if (text.includes("slow")) {
       // Stay active until interrupted.
+    } else if (text.startsWith("delayed finish")) {
+      const awaitRelease = () => {
+        if (existsSync(path.join(thread.cwd,"allow-finish"))) complete(thread,turn,"result:" + text);
+        else setTimeout(awaitRelease,30);
+      };
+      awaitRelease();
     } else if (text.includes("delayed")) {
       setTimeout(() => complete(thread, turn, `result:${text}`), 700);
     } else if (text.startsWith("fail")) {

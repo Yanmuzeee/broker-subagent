@@ -79,6 +79,8 @@ Ultra 模式始终停用 Broker。若显式开启后仍为关闭，请确认 `br
 
 ### Windows 限制与排查
 
+Windows 子代理使用独立的 Codex 目录，在受支持的系统上优先使用 MXC 沙箱。若 Codex 无法在沙箱中执行命令，即使是普通文件读取也可能需要审批。详见[沙箱说明](packages/broker/SECURITY.md)。
+
 - `$broker status` 显示 `missingEnvironment` 时，请检查启动 Codex 的进程是否收到凭据。若 PowerShell 拦截 npm 的 `codex.ps1`，可使用 `codex.cmd`。
 - 无法启动子代理时，检查 Node.js 和 Codex 是否在 `PATH` 中。使用自定义启动脚本时，可将 `MIXAGENTS_BROKER_CODEX_BIN` 设为 `codex.exe` 的完整路径。
 - Windows 上的 `parentDelivery: "fallback"` 属于正常状态。主会话通过 `wait_agent` 和 `read_report` 收取报告。交互式审批要求客户端支持 MCP elicitation，无法询问时请求会被拒绝。

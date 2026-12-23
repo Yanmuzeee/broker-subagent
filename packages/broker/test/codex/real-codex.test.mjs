@@ -698,7 +698,16 @@ promise("host approvals use native Guardian on the worker route", async () => {
       const done = await client.wait(read.agentId);
       assert.equal(done.sandbox, "read-only");
       assert.equal(done.output, "read", JSON.stringify(mock.responseRequests().at(-1)?.functionOutputs));
-      assert.equal(client.elicitations.length, 0, "An ordinary workspace read requested approval");
+      const backend = mock.responseRequests().at(-1).turn.sandbox;
+      // A hosted runner without a usable native sandbox can require consent
+      // even for Get-Content. It must never execute unsandboxed by default.
+      if (backend === "windows_mxc") assert.equal(client.elicitations.length, 0);
+      if (backend === "none") assert.equal(client.elicitations.length, 1);
+      if (client.elicitations.length) {
+        assert.equal(client.elicitations.length, 1);
+        assert.match(client.elicitations[0].message, /outside its sandbox[\s\S]*broker-probe\.txt/);
+      }
+      console.log("Windows read guard:",backend,"approval requests:",client.elicitations.length);
     }
     for (const [mode, marker, expected] of [
       ["auto", "review", "ran"], ["auto", "review-deny", "blocked"], ["ask", "review", "ran"],

@@ -127,6 +127,7 @@ Environment variables:
 
 ### Windows (native)
 
+- Workers prefer MXC where supported. Even a read may prompt if Codex cannot run commands in its sandbox. See [security notes](SECURITY.md).
 - See the [quickstart](../../README.en.md) for installation and the PowerShell credential prompt. When connecting from Windows to Linux over SSH, configure the Linux host.
 - Conversation controls and notifications use `%USERPROFILE%\.local\state\mixagents-broker` independently of the worker `dataDir`.
 - If `$broker status` reports missing credentials, check the environment of the process that started Codex. A running desktop app cannot inherit changes made in another terminal.

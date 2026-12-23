@@ -124,6 +124,14 @@ and trust them in `/hooks`; review again if the package changes.
   file under `~/.local/state/mixagents-broker/notices/` and a random watch-lease
   token; no message content is written.
 
+## Native Windows isolation
+
+Each worker has its own Codex home and cannot reuse the desktop's elevated
+sandbox installation. Broker prefers MXC where supported. Codex controls the
+available backends. If a command cannot run in the sandbox, even reading a file
+may require approval. Broker never grants elevation to work around a failed
+sandbox. See the [Codex Windows sandbox guide](https://learn.chatgpt.com/docs/windows/windows-sandbox).
+
 ## Broker data directory
 
 The data directory (`~/.local/state/mixagents-broker` or

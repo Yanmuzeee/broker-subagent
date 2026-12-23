@@ -192,6 +192,8 @@ export function renderRuntimeConfig(route: RouteConfig, catalogPath?: string): s
     "enabled = false",
     "",
     "[features]",
+    // Let Codex select MXC on supported hosts. Do not set an alternate backend.
+    ...(process.platform === "win32" ? ["prefer_mxc = true"] : []),
     "multi_agent = false",
     "multi_agent_v2 = false",
     "plugins = false",

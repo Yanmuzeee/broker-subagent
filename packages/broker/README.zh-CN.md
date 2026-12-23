@@ -77,6 +77,7 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 
 ### Windows（原生）
 
+- 子代理优先使用 MXC。若 Codex 无法在沙箱中执行命令，普通文件读取也可能需要审批。详见[安全说明](SECURITY.md)。
 - 安装和 PowerShell 凭据输入示例见[首页](../../README.md)。请在实际运行 Codex 的系统上配置。Windows 桌面端连接 Linux SSH 主机时使用远端配置。
 - 原生 Windows 的对话开关和通知保存在 `%USERPROFILE%\.local\state\mixagents-broker` 下，独立于 worker 的 `dataDir`。
 - `$broker status` 显示缺少凭据时，请检查启动 Codex 的进程环境。已运行的桌面应用不会继承另一个终端中新设置的变量。
