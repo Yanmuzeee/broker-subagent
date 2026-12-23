@@ -64,16 +64,20 @@ jobs:
       - run: npm install -g @openai/codex@0.177.3 && codex --version
       - name: Check PowerShell, cmd.exe, installation and real Codex workers
         run: |
+          $failed = $false
           foreach ($suite in 'check', 'test:windows') {
             npm run $suite 2>&1 | Tee-Object -Variable output
             if ($LASTEXITCODE -ne 0) {
-              $failures = $output | Select-String 'not ok|✖|error TS|Error:|failureType:' -Context 0,12
+              $failed = $true
+              $failures = $output | Select-String '^not ok|^✖|error TS' -Context 0,20 | Select-Object -First 6
               if (!$failures) { $failures = $output | Select-Object -Last 30 }
-              $detail = (($failures | Out-String -Width 500) -replace '%', '%25') -replace '\r?\n', '%0A'
-              Write-Output "::error title=$suite failed::$detail"
-              exit 1
+              foreach ($failure in $failures) {
+                $detail = (($failure | Out-String -Width 500) -replace '%', '%25') -replace '\r?\n', '%0A'
+                Write-Output "::error title=$suite failed::$detail"
+              }
             }
           }
+          if ($failed) { exit 1 }
       - run: npm run pack:check
 
   publish:

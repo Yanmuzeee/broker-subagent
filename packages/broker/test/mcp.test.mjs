@@ -99,7 +99,9 @@ function resolvePaths(value, context) {
 }
 
 async function launchServer(options = {}) {
-  const root = await mkdtemp(path.join(tmpdir(), "broker-subagent-mcp-"));
+  // The Windows runner's TEMP may be a DOS short path. Advertise the
+  // canonical host workspace, just as we do in the real App Server tests.
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "broker-subagent-mcp-")));
   const workspace = path.join(root, "workspace");
   const dataDir = path.join(root, "state");
   const configPath = path.join(root, "broker.json");
@@ -441,7 +443,7 @@ test("new Codex sessions dispatch in the live workspace and subdirectories witho
         name: "spawn_agent", _meta: meta,
         arguments: {cwd: mode === "read-only" ? app.workspace : sub, tasks: [{task: "check"}]},
       });
-      assert.equal(result.isError, undefined);
+      assert.equal(result.isError, undefined, JSON.stringify(result.structuredContent));
       assert.ok(result.structuredContent.agents[0].agentId);
     }
     assert.equal(app.client.elicitationRequests.length, 0);
