@@ -718,14 +718,19 @@ promise("host approvals use native Guardian on the worker route", async () => {
       const done = await client.wait(job.agentId);
       const calls = mock.requests.slice(offset);
       const reviewers = calls.filter(c => c.subagent === "guardian");
-      assert.equal(client.elicitations.length - prompts, mode === "auto" ? 0 : 1);
-      assert.equal(reviewers.length > 0, mode === "auto");
+      const diagnostic = JSON.stringify({
+        mode, marker, status:done.status, error:done.error, result:done.output, sandbox:done.sandbox,
+        requests:calls.map(r=>[r.subagent,r.turn.sandbox,r.turn.auto_review_enabled,r.functionOutputs]),
+        prompts:client.elicitations.slice(prompts).map(e=>e.message),
+      });
+      assert.equal(client.elicitations.length - prompts, mode === "auto" ? 0 : 1, diagnostic);
+      assert.equal(reviewers.length > 0, mode === "auto", diagnostic);
       for (const call of reviewers) {
         assert.equal(call.path, "/alpha/v1/responses");
         assert.equal(call.authorization, `Bearer ${ROUTES.alpha.secret}`);
         assert.equal(call.body.model, ROUTES.alpha.model);
       }
-      assert.equal(done.output, expected);
+      assert.equal(done.output, expected, diagnostic);
     }
   } finally {
     await client.close();

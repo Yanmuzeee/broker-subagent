@@ -62,10 +62,11 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm install -g @openai/codex@0.177.3 && codex --version
+      - run: npm run typecheck && npm run build
       - name: Check PowerShell, cmd.exe, installation and real Codex workers
         run: |
           $failed = $false
-          foreach ($suite in 'check', 'test:windows') {
+          foreach ($suite in 'test:windows', 'test:unit') {
             npm run $suite 2>&1 | Tee-Object -Variable output
             if ($LASTEXITCODE -ne 0) {
               $failed = $true
