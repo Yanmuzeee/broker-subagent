@@ -8,7 +8,6 @@ import {
   readFile,
   realpath,
   rm,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +15,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import test from "node:test";
+import { linkDirectory } from "./fixtures/directory-link.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -454,7 +454,7 @@ test("implicit workspace approval does not leak across calls or follow escaping 
     const sibling = app.workspace + "-other";
     await mkdir(sibling);
     const link = path.join(app.workspace, "outside");
-    await symlink(sibling, link, "dir");
+    await linkDirectory(sibling, link);
     await submit(app.root, "other", "/broker/on");
     const meta = workspaceMeta(app.workspace, "main", "workspace-write");
     const dispatch = (cwd, envelope) => app.client.request("tools/call", {
@@ -571,7 +571,7 @@ test("team waits keep edits local and wake on decisions, and keep other chats is
   assert.equal(first.agents[0].health,undefined);
   assert.equal(first.agents[0].lastReport,undefined);
   const current = (await rpc("list_agents",{})).agents[0];
-  assert.match(current.progress,/Edited 1 file \(src\/api.ts\)/);
+  assert.ok(current.progress.includes("Edited 1 file (" + path.join("src", "api.ts") + ")"), current.progress);
   assert.match(current.progress,/Test command exited with code 1/);
   assert.match(current.progress,/91 commands/);
   assert.equal(current.lastReport.kind,"blocker");
@@ -925,7 +925,7 @@ test("live host controls sibling access, even after a full-access call or a syml
   try {
     const other=path.join(app.root,"api-gateway"), link=path.join(app.workspace,"other");
     await mkdir(other);
-    await symlink(other,link,"dir");
+    await linkDirectory(other, link);
     const dispatch=(cwd,meta)=>app.client.request("tools/call",{
       name:"spawn_agent",_meta:meta,arguments:{cwd,task:"report cwd",access:"workspace-write"},
     });

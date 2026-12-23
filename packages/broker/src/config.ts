@@ -114,11 +114,19 @@ export function defaultDataDir(environment = process.env): string {
   return path.join(root, "mixagents-broker");
 }
 
+// Copies of process.env lose native Windows case-insensitive lookup.
+export function environmentValue(environment: NodeJS.ProcessEnv, name: string): string | undefined {
+  if (Object.hasOwn(environment, name) && environment[name]) return environment[name];
+  if (process.platform !== "win32") return undefined;
+  const key = name.toLowerCase();
+  return Object.entries(environment).find(([k, value]) => value && k.toLowerCase() === key)?.[1];
+}
+
 export function materializeCredentialEnvironment(
   environment: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
   const result = { ...environment };
-  const encoded = environment[CREDENTIALS_ENVIRONMENT];
+  const encoded = environmentValue(environment, CREDENTIALS_ENVIRONMENT);
   if (!encoded) {
     return result;
   }
@@ -144,7 +152,7 @@ export function materializeCredentialEnvironment(
         `${CREDENTIALS_ENVIRONMENT} entries must map environment-variable names to non-empty strings`,
       );
     }
-    if (!result[name]) {
+    if (!environmentValue(result, name)) {
       result[name] = value;
     }
   }
@@ -389,7 +397,8 @@ export async function loadConfig(
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(contents);
+    // Windows PowerShell 5.1 writes a BOM with -Encoding UTF8.
+    parsed = JSON.parse(contents.replace(/^\uFEFF/, ""));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new BrokerError("invalid_config", `Invalid JSON in ${configPath}: ${message}`);
@@ -407,7 +416,7 @@ export function routeView(
     ...Object.values(route.envHttpHeaders),
   ];
   const missingEnvironment = [...new Set(environmentNames)].filter(
-    (name) => !environment[name],
+    (name) => !environmentValue(environment, name),
   );
   const view: RouteView = {
     id: route.id,

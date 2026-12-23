@@ -1,7 +1,9 @@
 # broker-subagent
 
-This plugin connects Codex to separate worker models through a local MCP server. Install `broker-hooks` from the same marketplace and review its three commands in `/hooks`. Use Git and Node.js 22.19 or newer on the Codex host.
+This plugin connects Codex to separate worker models through a local MCP server. Install `broker-hooks` from the same marketplace and re-review its three commands in `/hooks` whenever the hooks plugin is updated. Use Node.js 22.19+, Git with SHA-256 repository support, and a current Codex CLI on the Codex host.
 
-Configure worker routes in `~/.config/mixagents/broker.json` on Linux. Keep API keys outside the plugin. Workers see the task and files they read. Choose a trusted provider and review the route permission ceiling.
+Configure worker routes in `~/.config/mixagents/broker.json` on Linux/macOS or `%APPDATA%\MixAgents\broker.json` on Windows; Broker data defaults to `~/.local/state/mixagents-broker` on Linux/macOS and `%LOCALAPPDATA%\MixAgents\Broker` on Windows. Keep API keys outside the plugin. Windows does not auto-load `credentials.json`: set `MIXAGENTS_BROKER_CREDENTIALS_JSON` in the launcher/user environment before starting Codex; a variable set in another terminal does not reach Codex Desktop. Workers see the task and files they read. Choose a trusted provider, review the route permission ceiling, and start with `maxAccess: "read-only"`.
+
+On Windows, Linux native parent mail is unavailable: `routes` reports `parentDelivery: "fallback"`, so use MCP `wait_agent` and `read_report`. Approvals are relayed only when the Codex host exposes MCP elicitation; otherwise Broker declines them. Windows resolves `codex.exe` or npm-managed `codex.cmd`/`codex.ps1` shims; for other `.cmd` wrappers, set `MIXAGENTS_BROKER_CODEX_BIN` (and `codexBin` for worker routes) to the full path of `codex.exe`. Linux and SSH hosts are unchanged. See [README.en.md](https://github.com/Yanmuzeee/broker-subagent/blob/main/README.en.md) for the PowerShell secure-input example and troubleshooting.
 
 Start with `$broker status`. Use `$broker on` or `$broker-on` with a task. Use `$broker off` or `$broker-off` to stop new dispatches. Each chat starts off. Ultra suspends Broker. Manually stopping a turn signals its workers to stop, and resuming a chat never replays work automatically.

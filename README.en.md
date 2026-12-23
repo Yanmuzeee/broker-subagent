@@ -20,13 +20,17 @@ This single repository contains:
 Codex is the only supported integration today. Claude Code, DSH, and WorkBuddy are possible
 future targets only; they are not implemented or supported.
 
-## Quickstart (Linux and SSH hosts)
+## Quickstart (Linux, SSH, and native Windows)
 
-**1. Prepare every Codex host.** On every Linux host where Codex runs, including remote SSH
-hosts, install Node.js 22.19+, Git with SHA-256 repository support (2.34+ recommended), and a current Codex CLI with plugin marketplace and `/hooks`
-support. Broker needs no npm package or `npm install`.
+**1. Prepare every Codex host.** On every Linux or native Windows host where
+Codex runs, including remote SSH hosts, install Node.js 22.19+, Git with SHA-256
+repository support (2.34+ recommended), and a current Codex CLI with plugin
+marketplace and `/hooks` support. On SSH, run these steps on the remote host.
+Broker needs no npm package or `npm install`.
 
-**2. Install the stable plugins.** Stable builds come from the GitHub `stable` branch and GitHub Releases.
+**2. Install the stable plugins.** Stable builds come from the GitHub `stable`
+branch and GitHub Releases. The same marketplace commands apply on Linux, SSH
+hosts, and native Windows (in PowerShell):
 
 ```bash
 codex plugin marketplace add Yanmuzeee/broker-subagent --ref stable
@@ -36,10 +40,13 @@ codex plugin add broker-hooks@broker-subagent
 
 Open `/hooks` in Codex, review the three Broker hook commands
 (`UserPromptSubmit`, `PostToolUse`, `Interrupt`), and trust them. Without trusted `broker-hooks`,
-Broker cannot be enabled.
+Broker cannot be enabled. Re-review the three hook commands in `/hooks` whenever
+`broker-hooks` is updated, on every OS including Linux, SSH hosts, and Windows.
 
-**3. Configure a read-only Responses route.** Create `~/.config/mixagents/broker.json`; replace
-the placeholder endpoint, provider, and model with your Responses-compatible service:
+**3. Configure a read-only Responses route.** Create
+`~/.config/mixagents/broker.json` on Linux/SSH hosts or
+`%APPDATA%\MixAgents\broker.json` on native Windows; replace the placeholder
+endpoint, provider, and model with your Responses-compatible service:
 
 ```json
 {
@@ -58,21 +65,51 @@ the placeholder endpoint, provider, and model with your Responses-compatible ser
 ```
 
 Broker uses the standard Responses wire API (`wire_api = "responses"`); `maxAccess` caps this route
-at read-only. Advanced settings: [Broker guide](packages/broker/README.md)
+at read-only. On native Windows, worker state and history default to
+`%LOCALAPPDATA%\MixAgents\Broker` (`MIXAGENTS_BROKER_DATA_DIR` or `dataDir`
+overrides it). Advanced settings: [Broker guide](packages/broker/README.md)
 ([Chinese](packages/broker/README.zh-CN.md)) and
 [example configuration](packages/broker/examples/broker.subagent.json).
 
-**4. Store the API key privately.** Keep actual keys out of `broker.json` and URLs. With the
-default config path (no `MIXAGENTS_BROKER_CONFIG` or `XDG_CONFIG_HOME` override), create a
-regular, user-owned `~/.config/mixagents/credentials.json` with mode `0600`:
+**4. Store the API key privately.** Keep actual keys out of `broker.json` and
+URLs.
+
+On Linux/SSH, with the default config path (no `MIXAGENTS_BROKER_CONFIG` or
+`XDG_CONFIG_HOME` override), create a regular, user-owned
+`~/.config/mixagents/credentials.json` with mode `0600`:
 
 ```json
 {"WORKER_API_KEY":"<your-api-key>"}
 ```
 
-Run `chmod 600 ~/.config/mixagents/credentials.json` if needed. Alternatively, inject the same JSON
-in `MIXAGENTS_BROKER_CREDENTIALS_JSON` via a launcher or secret manager; it takes precedence over
-the file, and inline credentials are rejected.
+Run `chmod 600 ~/.config/mixagents/credentials.json` if needed. Alternatively,
+inject the same JSON in `MIXAGENTS_BROKER_CREDENTIALS_JSON` via a launcher or
+secret manager; it takes precedence over the file, and inline credentials are
+rejected.
+
+Windows does not load `credentials.json` automatically. Provide
+`MIXAGENTS_BROKER_CREDENTIALS_JSON` through the Codex launcher/user environment
+or a PowerShell session. This prompt-based session example keeps the key out of
+command history and restores the previous variable when Codex exits:
+
+```powershell
+$previous = $env:MIXAGENTS_BROKER_CREDENTIALS_JSON
+$secure = Read-Host "Worker API key" -AsSecureString
+$env:MIXAGENTS_BROKER_CREDENTIALS_JSON = @{
+  WORKER_API_KEY = ([System.Net.NetworkCredential]::new('', $secure)).Password
+} | ConvertTo-Json -Compress
+try { codex } finally {
+  $env:MIXAGENTS_BROKER_CREDENTIALS_JSON = $previous
+  $secure.Dispose()
+  Remove-Variable previous, secure
+}
+```
+
+A variable set in one PowerShell window applies only to processes started from
+that session; it is not inherited by other terminals or an already-running
+Codex Desktop. For Codex Desktop, set `MIXAGENTS_BROKER_CREDENTIALS_JSON` in its
+launcher/user environment and restart Desktop after changing it. Never put
+tokens in `broker.json`, URLs, command arguments, or shell history.
 
 **5. Opt in per conversation.** Broker is off by default and never enables itself; no global
 `AGENTS.md` edit is required. Opt-in is recorded on the host only from explicit user controls:
@@ -84,12 +121,19 @@ the file, and inline credentials are rejected.
 Ultra mode always disables Broker. If an explicit on request stays off, confirm
 `broker-hooks@broker-subagent` is installed and trusted in `/hooks`.
 
+### Windows limitations and troubleshooting
+
+- If `$broker status` reports `missingEnvironment`, check the environment of the process that started Codex. If PowerShell blocks the npm `codex.ps1` shim, use `codex.cmd`.
+- If a worker cannot start, verify that Node.js and Codex are on `PATH`. For custom launchers set `MIXAGENTS_BROKER_CODEX_BIN` to the absolute path of `codex.exe`.
+- On Windows, `parentDelivery: "fallback"` is expected. The controller receives reports via `wait_agent` and `read_report`. Interactive approvals require MCP elicitation. A request that cannot be presented is declined.
+- When connecting from Windows to Linux over SSH, use the remote Linux configuration. Native parent mail remains available there.
+
 ## Updates, migration, and rollback
 
 Codex automatically checks out updated `stable` snapshots on the next App Server start.
 Optionally run `codex plugin marketplace upgrade broker-subagent` to refresh manually; there is
-no update timer or guaranteed live switch for an active session. Re-review `/hooks` if the hook
-package changes.
+no update timer or guaranteed live switch for an active session. Re-review
+`/hooks` whenever `broker-hooks` is updated.
 
 For legacy same-name installations only, from a source checkout run
 `node packages/broker/scripts/install.mjs --migrate`; it targets the `stable` marketplace. See

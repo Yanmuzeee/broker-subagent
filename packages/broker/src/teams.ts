@@ -1,5 +1,6 @@
 import { MAX_BATCH_SIZE } from "./types.js";
 import type { DispatchGuard } from "./conversation.js";
+import { environmentValue } from "./config.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -121,7 +122,7 @@ export class Teams {
   constructor(readonly broker: Broker, environment: NodeJS.ProcessEnv) {
     this.#history = new TeamHistory(broker.config.dataDir);
     this.#known = broker.config.routes.flatMap(r => [r.envKey, ...Object.values(r.envHttpHeaders)])
-      .map(k => k && environment[k]).filter((v): v is string => !!v);
+      .map(k => k && environmentValue(environment, k)).filter((v): v is string => !!v);
   }
 
   #box(session: string): Mailbox {

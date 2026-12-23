@@ -118,16 +118,17 @@ test("all ten icon designs render and every installed entry uses the chosen desi
   }
 });
 
-test("only the three approved hooks are bundled", async () => {
+test("only the three local hooks are bundled, with fixed Windows entry points", async () => {
   const plugin = path.join(packageRoot, "plugin", "broker-hooks");
   const cfg = await readJson(path.join(plugin, "hooks", "hooks.json"));
+  const windows = file => "node -e \"import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'dist/" + file + ".js')))\"";
   assert.deepEqual(cfg.hooks, { UserPromptSubmit: [{hooks: [{
-    type:"command",command:'node "$PLUGIN_ROOT/dist/switch.js"',timeout:5,
+    type:"command",command:'node "$PLUGIN_ROOT/dist/switch.js"',commandWindows:windows("switch"),timeout:5,
   }]}], PostToolUse: [{
     matcher: "^mcp__broker__(spawn_agent|send|wait_agent)$",
-    hooks: [{type:"command",command:'node "$PLUGIN_ROOT/dist/notify.js"',async:true,timeout:120}],
+    hooks: [{type:"command",command:'node "$PLUGIN_ROOT/dist/notify.js"',commandWindows:windows("notify"),async:true,timeout:120}],
   }], Interrupt: [{hooks: [{
-    type:"command",command:'node "$PLUGIN_ROOT/dist/interrupt.js"',timeout:3,
+    type:"command",command:'node "$PLUGIN_ROOT/dist/interrupt.js"',commandWindows:windows("interrupt"),timeout:3,
   }]}]});
   await access(path.join(plugin,"dist","interrupt.js"));
   assert.ok((await readJson(path.join(plugin,"package.json"))).files.includes("hooks"));

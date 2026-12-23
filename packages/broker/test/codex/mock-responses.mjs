@@ -206,12 +206,22 @@ export async function startMockProvider(controllerAction) {
         finish(response, id, [message(`msg_${counter}`, review)]);
         return;
       }
+      if (directive === "workspace-read") {
+        if (!record.functionOutputs.length) {
+          finish(response, id, [{ type: "function_call", name: "exec_command", call_id: "read_" + counter,
+            arguments: JSON.stringify({ cmd: "Get-Content -LiteralPath broker-probe.txt" }) }]);
+        } else {
+          finish(response, id, [message("read_" + counter,
+            JSON.stringify(record.functionOutputs).includes("probe-confirmed") ? "read" : "failed")]);
+        }
+        return;
+      }
       if (directive === "review" || directive === "review-deny") {
         if (!record.functionOutputs.length) {
           const call = {
             type: "function_call", name: "exec_command", call_id: `call_review_${counter}`,
             arguments: JSON.stringify({
-              cmd: "printf 'broker-%s' 'checked'",
+              cmd: process.platform === "win32" ? "node -p \"'broker-' + 'checked'\"" : "printf 'broker-%s' 'checked'",
               sandbox_permissions: "require_escalated",
               justification: "Print a fixed local marker for the approval test.",
             }),

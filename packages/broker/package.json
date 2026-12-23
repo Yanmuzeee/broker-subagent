@@ -1,6 +1,6 @@
 {
   "name": "broker-subagent",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "private": true,
   "description": "Cross-provider subagent routing for Codex",
   "type": "module",
@@ -27,6 +27,7 @@
     "typecheck": "tsc -p tsconfig.shared.json && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.hooks.json",
     "test": "npm run build && node --test --test-concurrency=2 test/*.test.mjs",
     "test:codex": "npm run build && node --test --test-concurrency=1 test/codex/*.test.mjs",
+    "test:windows": "node --test --test-concurrency=1 --test-name-pattern=\"a fresh user|host approvals use native Guardian|manual stop closes a live worker stream\" test/codex/controller-restart.test.mjs test/codex/real-codex.test.mjs",
     "check": "npm run typecheck && npm test",
     "pack:check": "npm run build && npm pack --dry-run ./plugin/broker-subagent ./plugin/broker-hooks",
     "release": "npm run build && node scripts/release.mjs"

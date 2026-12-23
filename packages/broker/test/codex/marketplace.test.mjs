@@ -13,6 +13,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const codexBin = process.env.MIXAGENTS_BROKER_CODEX_BIN ?? "codex";
+const hookConfig = JSON.parse(await readFile(new URL("../../plugin/broker-hooks/hooks/hooks.json",import.meta.url),"utf8"));
+const expectedCommands = Object.values(hookConfig.hooks)
+  .map(([group]) => group.hooks[0][process.platform === "win32" ? "commandWindows" : "command"]).sort();
 const exec = promisify(execFile);
 const coreId = "broker-subagent@broker-subagent", hooksId = "broker-hooks@broker-subagent";
 const coreSkills = (entry) => entry.skills.filter((s) => s.pluginId === coreId);
@@ -74,9 +77,7 @@ function checkHooks(entry) {
   assert.equal(entry.hooks.length, 3);
   assert.ok(entry.hooks.every((h) => h.pluginId === hooksId && h.source === "plugin"));
   assert.deepEqual(entry.hooks.map((h) => h.eventName).sort(), ["interrupt", "postToolUse", "userPromptSubmit"]);
-  assert.deepEqual(entry.hooks.map((h) => h.command).sort(), [
-    'node "$PLUGIN_ROOT/dist/interrupt.js"', 'node "$PLUGIN_ROOT/dist/notify.js"', 'node "$PLUGIN_ROOT/dist/switch.js"',
-  ]);
+  assert.deepEqual(entry.hooks.map((h) => h.command).sort(), expectedCommands);
   assert.equal(new Set(entry.hooks.map((h) => h.key)).size, 3);
   for (const h of entry.hooks) assert.ok(h.key && h.currentHash);
   return entry.hooks;

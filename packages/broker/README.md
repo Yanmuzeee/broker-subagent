@@ -100,13 +100,14 @@ mapping environment-variable names to non-empty strings:
 {"WORKER_API_KEY":"<secret>"}
 ```
 
-With the default user config at `~/.config/mixagents/broker.json` (no alternate
-config or `XDG_CONFIG_HOME` override), Broker also reads an adjacent
-`~/.config/mixagents/credentials.json` when present. It must be a regular,
-user-owned file with mode `0600` (no group/world access; symlinks are
+On Linux/macOS, with the default user config at `~/.config/mixagents/broker.json`
+(no alternate config or `XDG_CONFIG_HOME` override), Broker also reads an
+adjacent `~/.config/mixagents/credentials.json` when present. It must be a
+regular, user-owned file with mode `0600` (no group/world access; symlinks are
 rejected). `MIXAGENTS_BROKER_CREDENTIALS_JSON` takes precedence and is required
-for alternate config paths. Existing non-empty environment values are not
-overwritten.
+for alternate config paths. Windows does not load `credentials.json`
+automatically; use `MIXAGENTS_BROKER_CREDENTIALS_JSON`. Existing non-empty
+environment values are not overwritten.
 
 `routes` reports each route's `available` flag and `missingEnvironment` list
 without contacting the provider. Dispatch fails if a referenced variable is
@@ -123,6 +124,13 @@ Environment variables:
   set. Default: `codex` on `PATH`. On Windows, an npm-managed install resolves
   to its native `codex.exe` instead of the `.cmd`/`.ps1` shim.
 - `MIXAGENTS_BROKER_CREDENTIALS_JSON`: private credential map described above.
+
+### Windows (native)
+
+- See the [quickstart](../../README.en.md) for installation and the PowerShell credential prompt. When connecting from Windows to Linux over SSH, configure the Linux host.
+- Conversation controls and notifications use `%USERPROFILE%\.local\state\mixagents-broker` independently of the worker `dataDir`.
+- If `$broker status` reports missing credentials, check the environment of the process that started Codex. A running desktop app cannot inherit changes made in another terminal.
+- Collect reports via `wait_agent` and `read_report`. Interactive approvals require a host with MCP elicitation. A request that cannot be presented is declined.
 
 ## Conversation controls
 
@@ -289,7 +297,7 @@ start another turn after any terminal state. Snapshots add `stage`,
 | Ownership and dependencies | Up to 32 `owns` paths (≤ 300 chars each); up to 11 `dependsOn` names; worker name ≤ 48 chars |
 | Team messages | Message ≤ 24,000 chars; peer message ≤ 1,500; up to 8 milestone or 12 other reports per assignment; peer inbox 12 |
 | Reports | Inline preview ≤ 1,500 chars; page ≤ 4,096 chars / 6,912 serialized JSON bytes; cache 1,024 reports / 8M chars; a held result over 32,000 chars requires `needsBrief` |
-| Direct parent mail | 256 KiB of redacted evidence per message (Linux only) |
+| Direct parent mail | 256 KiB of redacted evidence per message (Linux only; Windows falls back to MCP `wait_agent`/`read_report`) |
 | Idle unload | 5 minutes quiet, then unload when idle with no background terminals |
 | Image reuse | 25-minute digest TTL (not extended by hits); 15-minute cooldown; one retry on cache miss; 128 MiB buffered; 512 images/request; 64 scopes; 4,096 digests/scope |
 
@@ -401,7 +409,9 @@ one full resend. `routes[].imageCache` reports the latest identity's status
 ## Native parent mail (Linux)
 
 On Linux, Broker can deliver redacted reports into the controller as Codex
-`agent_message` items in addition to the MCP mailbox. Constraints:
+`agent_message` items in addition to the MCP mailbox. On Windows this channel is
+unavailable (`parentDelivery: "fallback"`); use MCP `wait_agent` and
+`read_report`. Constraints:
 
 - Use a private Codex App Server Unix socket and a fresh service instance.
   Broker accepts no caller-supplied URL, socket path, author, thread or turn.

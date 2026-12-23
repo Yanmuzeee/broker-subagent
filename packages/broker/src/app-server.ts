@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 import { buildProcessInvocation, resolveCodexProcess } from "./codex-process.js";
-import { resolveWorkspace, WORKER_EFFORTS } from "./config.js";
+import { environmentValue, resolveWorkspace, WORKER_EFFORTS } from "./config.js";
 import { BrokerError, errorMessage } from "#shared/coordination/errors";
 import { JsonLinePeer, JsonRpcRemoteError } from "./jsonrpc.js";
 import { turnPermissions, workerPermissions, type HostPermissions, type WorkerPermissions } from "./permissions.js";
@@ -110,18 +110,6 @@ interface InternalAgent {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function environmentValue(
-  environment: NodeJS.ProcessEnv,
-  name: string,
-): string | undefined {
-  if (environment[name] || process.platform !== "win32") {
-    return environment[name];
-  }
-  return Object.entries(environment).find(
-    ([key, value]) => key.toLowerCase() === name.toLowerCase() && value,
-  )?.[1];
 }
 
 function stableValue(value: unknown): unknown {
@@ -319,6 +307,10 @@ function filteredChildEnvironment(
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "SystemRoot",
+    "SystemDrive",
+    "USERNAME",
+    "USERDOMAIN",
+    "ProgramW6432",
     "WINDIR",
     "ComSpec",
     "PATHEXT",
@@ -640,6 +632,7 @@ export class AppServerRuntime extends EventEmitter {
       );
       peer.notify("initialized", {});
     } catch (error) {
+      child.stdin.end();
       child.kill();
       this.#peer = undefined;
       this.#child = undefined;
@@ -659,6 +652,9 @@ export class AppServerRuntime extends EventEmitter {
     this.#peer?.close(new Error("Broker is stopping"));
     this.#peer = undefined;
     if (this.#child && this.#child.exitCode === null) {
+      // A .cmd launcher can own descendants that also hold the stdio pipe.
+      // Deliver EOF to the App Server before terminating the launcher.
+      this.#child.stdin.end();
       this.#child.kill();
     }
     this.#child = undefined;

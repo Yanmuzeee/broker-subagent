@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { linkDirectory } from "./fixtures/directory-link.mjs";
 import { fileURLToPath } from "node:url";
 
 import { Broker } from "../plugin/broker-subagent/dist/broker.js";
@@ -12,6 +13,7 @@ import {
   runtimeIdFor,
 } from "../plugin/broker-subagent/dist/app-server.js";
 import {
+  environmentValue,
   materializeCredentialEnvironment,
   parseConfig,
 } from "../plugin/broker-subagent/dist/config.js";
@@ -322,7 +324,7 @@ test("workspace realpath cannot escape an allowed root through a symlink", async
     const outside = path.join(app.root, "outside");
     const linked = path.join(app.workspace, "linked-outside");
     await mkdir(outside);
-    await symlink(outside, linked, "dir");
+    await linkDirectory(outside, linked);
     await assert.rejects(
       app.broker.spawnAgent({
         route: "test-route",
@@ -374,6 +376,16 @@ test("the generic plugin credential map is expanded in memory with direct values
       }),
     (error) => error?.code === "invalid_credential_environment",
   );
+});
+
+test("case handling matches the host after materializing a credential map", () => {
+  const env = materializeCredentialEnvironment({
+    Example_Key: "direct",
+    MIXAGENTS_BROKER_CREDENTIALS_JSON: JSON.stringify({ EXAMPLE_KEY: "map" }),
+  });
+  assert.equal(environmentValue(env,"EXAMPLE_KEY"), process.platform === "win32" ? "direct" : "map");
+  assert.equal(environmentValue(env,"example_key"), process.platform === "win32" ? "direct" : undefined);
+  assert.equal(environmentValue(env,"constructor"), undefined);
 });
 
 test("runtime config rendering is deterministic", () => {
@@ -429,6 +441,15 @@ test("Windows uses the native executable from the npm-managed Codex package", as
       '{"name":"@openai/codex-win32-x64"}\n',
     );
     await writeFile(executable, "fixture");
+
+    if (process.platform === "win32") {
+      for (const shim of ["codex.cmd", "codex.ps1"]) {
+        await writeFile(path.join(root, shim), "fixture");
+        for (const bin of ["codex",path.join(root,shim)]) {
+          assert.equal(resolveCodexProcess(bin, { Path:root }, { arch:"x64" }).command, executable);
+        }
+      }
+    }
 
     assert.deepEqual(
       resolveCodexProcess(

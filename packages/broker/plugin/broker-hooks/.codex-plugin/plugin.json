@@ -1,6 +1,6 @@
 {
   "name": "broker-hooks",
-  "version": "broker-hooks-0.1.0",
+  "version": "broker-hooks-0.1.1",
   "description": "Conversation controls, progress notices and manual stop for broker-subagent.",
   "license": "MIT",
   "hooks": "./hooks/hooks.json",

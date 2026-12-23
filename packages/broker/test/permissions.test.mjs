@@ -39,6 +39,27 @@ test("native approvals, read-only mode and explicit per-task ceilings", () => {
   for (const access of ["inherit", "danger-full-access"]) assert.throws(() => requireAccess(route, access));
 });
 
+test("only applicable Codex temporary roots grant write access", () => {
+  const profile = structuredClone(managed);
+  const entries = profile[state].permissionProfile.file_system.entries;
+  const temp = path.resolve("/tmp");
+  entries.push({ path: {type:"special",value:{kind:"root"}}, access:"read" });
+  entries.push({ path: {type:"special",value:{kind:"slash_tmp"}}, access:"write" });
+  assert.equal(effective(profile, undefined, temp).sandbox, process.platform === "win32" ? "read-only" : "workspace-write");
+  entries.pop();
+  entries.push({ path:{type:"special",value:{kind:"tmpdir"}},access:"write" });
+  const saved = process.env.TMPDIR;
+  try {
+    delete process.env.TMPDIR;
+    assert.equal(effective(profile, undefined, temp).sandbox, "read-only");
+    process.env.TMPDIR = temp;
+    assert.equal(effective(profile, undefined, temp).sandbox, "workspace-write");
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+  }
+});
+
 test("no permission escalation from missing, mismatched or contradictory Codex envelopes", () => {
   for (const meta of [
     undefined, {}, full[turn], { ...full, threadId: "other" },

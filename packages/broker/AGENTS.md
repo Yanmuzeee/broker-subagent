@@ -23,6 +23,7 @@
 - Keep host permission mapping in `src/permissions.ts`. Require route opt-in and live Codex authority for Full Access. Never trust model arguments or persisted grants.
 - Count concurrent starts and follow-ups against the same per-process limit.
 - Run `npm run check` and `npm run pack:check` for Broker changes and `npm run test:codex` for App Server changes.
+- Keep `src/codex-process.ts` and standalone `scripts/install.mjs` aligned on native Windows npm resolution. Cover both shells in `test/windows-hooks.test.mjs` and real workers in `npm run test:windows` after building.
 - Keep core plugin, MCP and managed skill icons aligned with `icons/active.txt` through `scripts/stage-icons.mjs`. Preserve the numbers of all ten SVG sources in `icons/`.
 - Keep npm versions aligned with their Codex `<name>-<version>` manifests. Version the hooks independently.
 - Build the core and `plugin/broker-hooks/` with separate entry points. Never load core files from a trusted hook.

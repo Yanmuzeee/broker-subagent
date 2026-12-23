@@ -46,9 +46,39 @@ jobs:
             release/SHA256SUMS
             release/install.mjs
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/broker
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install -g @openai/codex@0.177.3 && codex --version
+      - name: Check PowerShell, cmd.exe, installation and real Codex workers
+        run: |
+          foreach ($suite in 'check', 'test:windows') {
+            npm run $suite 2>&1 | Tee-Object -Variable output
+            if ($LASTEXITCODE -ne 0) {
+              $failures = $output | Select-String 'not ok|✖|error TS|Error:|failureType:' -Context 0,12
+              if (!$failures) { $failures = $output | Select-Object -Last 30 }
+              $detail = (($failures | Out-String -Width 500) -replace '%', '%25') -replace '\r?\n', '%0A'
+              Write-Output "::error title=$suite failed::$detail"
+              exit 1
+            }
+          }
+      - run: npm run pack:check
+
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/codex-v')
-    needs: check
+    needs: [check, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: codex-stable

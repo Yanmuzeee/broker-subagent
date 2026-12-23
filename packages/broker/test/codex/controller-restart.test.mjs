@@ -2,22 +2,37 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { HANDOFF_TEXT, REVIEW_TEXT, startMockProvider } from "./mock-responses.mjs";
+import { resolveCodexProcess } from "../../plugin/broker-subagent/dist/codex-process.js";
 
 const plugin = fileURLToPath(new URL("../../plugin/broker-subagent/",import.meta.url));
+const win = process.platform === "win32";
+const controllerBin = resolveCodexProcess(process.env.MIXAGENTS_BROKER_CODEX_BIN ?? "codex").command;
+function isolatedEnvironment(home) {
+  const env = { HOME:home, USERPROFILE:home, CODEX_HOME:home, PATH:process.env.PATH,
+    LANG:"C.UTF-8", HTTP_PROXY:"http://127.0.0.1:9", HTTPS_PROXY:"http://127.0.0.1:9", NO_PROXY:"127.0.0.1,localhost" };
+  if (win) {
+    for (const key of ["SystemRoot","SystemDrive","ComSpec","WINDIR","PATHEXT","TEMP","TMP","ProgramFiles","ProgramData","USERNAME","USERDOMAIN"]) {
+      if (process.env[key]) env[key] = process.env[key];
+    }
+    env.APPDATA = path.join(home,"AppData","Roaming");
+    env.LOCALAPPDATA = path.join(home,"AppData","Local");
+  }
+  return env;
+}
 
 async function controller(home, workspace, installed = false) {
-  const child = spawn(process.env.MIXAGENTS_BROKER_CODEX_BIN ?? "codex", ["app-server","--stdio"], {
+  const child = spawn(controllerBin, ["app-server","--stdio"], {
     cwd: workspace, stdio:["pipe","pipe","ignore"],
-    env: { HOME: home, USERPROFILE: home, CODEX_HOME: home, PATH: process.env.PATH,
+    env: { ...isolatedEnvironment(home),
       ...(!installed && { MIXAGENTS_BROKER_CONFIG: path.join(home,"broker.json"), OFFLINE_TEST_KEY:"local-only" }),
-      LANG:"C.UTF-8", HTTP_PROXY:"http://127.0.0.1:9", HTTPS_PROXY:"http://127.0.0.1:9", NO_PROXY:"127.0.0.1,localhost" },
+      ...(installed && win && { MIXAGENTS_BROKER_CREDENTIALS_JSON: JSON.stringify({ WORKER_API_KEY:"mock-worker-value" }) }) },
   });
   const lines=readline.createInterface({input:child.stdout})[Symbol.asyncIterator]();
   const send = value => child.stdin.write(JSON.stringify(value)+"\n");
@@ -86,14 +101,18 @@ async function controller(home, workspace, installed = false) {
     if (installed) {
       assert.equal(hooks.length, 3);
       assert.ok(hooks.every(h => h.pluginId === "broker-hooks@broker-subagent" && h.trustStatus === "untrusted"));
-      assert.equal(hook?.command, 'node "$PLUGIN_ROOT/dist/switch.js"');
+      const cfg = JSON.parse(await readFile(path.join(plugin,"..","broker-hooks","hooks/hooks.json"),"utf8"));
+      for (const [event, [group]] of Object.entries(cfg.hooks)) {
+        const item = hooks.find(h=>h.eventName.toLowerCase() === event.toLowerCase());
+        assert.equal(item?.command, group.hooks[0][win ? "commandWindows" : "command"]);
+      }
     } else {
       assert.ok(hook && hook.command.includes("switch.js") && hook.sourcePath===path.join(home,"hooks.json"));
     }
     if(hook.trustStatus!=="trusted") {
-      await rpc("config/batchWrite",{reloadUserConfig:true,edits:[
-        {keyPath:'hooks.state."'+hook.key+'".trusted_hash',value:hook.currentHash,mergeStrategy:"replace"},
-      ]});
+      await rpc("config/batchWrite",{reloadUserConfig:true,edits:hooks.map(h=>({
+        keyPath:'hooks.state."'+h.key+'".trusted_hash',value:h.currentHash,mergeStrategy:"replace",
+      }))});
     }
     return {rpc,turn,close};
   } catch(error) { await close();throw error; }
@@ -255,10 +274,11 @@ test("a steered independent goal can start before the original worker finishes",
 
 // A new user's local install. No hand-written MCP config, global AGENTS.md,
 // copied skills, live provider credentials or pre-existing hook trust.
-test("a fresh user can install, opt in, delegate to a configured route and switch off", {timeout:60000},async()=>{
-  const home = await realpath(await mkdtemp(path.join(tmpdir(),"broker-new-user-")));
+test("a fresh user can install, opt in, delegate to a configured route and switch off", {timeout:120000},async()=>{
+  const home = await realpath(await mkdtemp(path.join(tmpdir(),"broker new 用户-")));
   const workspace = path.join(home,"project");
-  const config = path.join(home,".config","mixagents");
+  const env = isolatedEnvironment(home);
+  const config = win ? path.join(env.APPDATA,"MixAgents") : path.join(home,".config","mixagents");
   const root = fileURLToPath(new URL("../../../../",import.meta.url));
   const plans = [];
   const mock = await startMockProvider(()=>plans.shift());
@@ -266,31 +286,31 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
   try {
     await mkdir(workspace);
     await mkdir(config,{recursive:true,mode:0o700});
-    await writeFile(path.join(config,"broker.json"),JSON.stringify({defaultRoute:"custom",
+    await writeFile(path.join(config,"broker.json"),"\uFEFF" + JSON.stringify({defaultRoute:"custom",
       routes:{custom:{description:"Local reader",provider:"third_party",model:"test-worker",baseUrl:mock.origin+"/worker",
         envKey:"WORKER_API_KEY",maxAccess:"read-only"}}}));
-    await writeFile(path.join(config,"credentials.json"),JSON.stringify({WORKER_API_KEY:"mock-worker-value"}),{mode:0o600});
+    if (!win) await writeFile(path.join(config,"credentials.json"),JSON.stringify({WORKER_API_KEY:"mock-worker-value"}),{mode:0o600});
     await writeFile(path.join(home,"config.toml"),[
       'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
       '[model_providers.controller]','name="controller"','base_url="'+mock.origin+'/controller"','wire_api="responses"',
       '[projects.'+JSON.stringify(workspace)+']','trust_level="trusted"',
     ].join("\n"));
     execFileSync(process.execPath,[path.join(root,"packages/broker/scripts/install.mjs"),"--local",root],{
-      cwd:workspace,env:{PATH:process.env.PATH,HOME:home,USERPROFILE:home,CODEX_HOME:home,
-        HTTP_PROXY:"http://127.0.0.1:9",HTTPS_PROXY:"http://127.0.0.1:9",NO_PROXY:"127.0.0.1,localhost"},
-      timeout:20000,
+      cwd:workspace, env, timeout:60000,
     });
     app = await controller(home,workspace,true);
     const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
     plans.push({name:"routes",args:{}});
     const [initial]=await app.turn(thread,"$broker status");
     assert.equal(initial.enabled,false);
-    assert.ok(initial.routes.find(r=>r.id==="custom")?.available);
+    assert.ok(initial.routes.find(r=>r.id==="custom")?.available, JSON.stringify(initial));
+    if (win) assert.equal(initial.parentDelivery,"fallback");
     plans.push({name:"routes",args:{}},{name:"spawn_agent",args:{cwd:workspace,task:"[[reply:independent]]",name:"reader"}},
       {name:"wait_agent",args:{waitForAll:true}});
     const [enabled,worker,waited]=await app.turn(thread,"$broker-subagent:broker-on Inspect the workspace");
-    assert.equal(enabled.enabled,true);
+    assert.equal(enabled.enabled,true, JSON.stringify(enabled));
     assert.equal(worker.model,"test-worker");
+    assert.equal(worker.sandbox,"read-only");
     assert.equal(waited.agents[0].status,"completed");
     const delivery = [...(worker.updates ?? []),...(waited.updates ?? [])]
       .find(update => update.kind === "completed" && update.agentId === worker.agentId);
@@ -304,6 +324,6 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
   } finally {
     await app?.close();
     await mock.close();
-    await rm(home,{recursive:true,force:true});
+    await rm(home,{recursive:true,force:true,maxRetries:8});
   }
 });

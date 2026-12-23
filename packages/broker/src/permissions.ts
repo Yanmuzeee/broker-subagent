@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { tmpdir } from "node:os";
 import { isWithin } from "./config.js";
 import { BrokerError } from "#shared/coordination/errors";
 import type { Access, RouteConfig } from "./types.js";
@@ -63,8 +62,16 @@ export function hostPermissions(meta: unknown): HostPermissions | undefined {
     } else if (target.type === "special" && record(target.value)) {
       switch (target.value.kind) {
         case "root": root = path.parse(cwd).root; break;
-        case "slash_tmp": root = "/tmp"; break;
-        case "tmpdir": root = tmpdir(); break;
+        // Follow Codex FileSystemSpecialPath. On Windows resolving "/tmp"
+        // would invent an extra grant on the current drive.
+        case "slash_tmp":
+          if (process.platform === "win32") continue;
+          root = "/tmp";
+          break;
+        case "tmpdir":
+          if (!process.env.TMPDIR || !path.isAbsolute(process.env.TMPDIR)) continue;
+          root = process.env.TMPDIR;
+          break;
         case "project_roots": {
           const child = target.value.subpath ?? "";
           if (typeof child === "string" && !path.isAbsolute(child) && isWithin(cwd, path.resolve(cwd, child))) {

@@ -21,6 +21,7 @@ import { promisify } from "node:util";
 import { Resvg } from "@resvg/resvg-js";
 
 import { startMockProvider } from "./mock-responses.mjs";
+import { resolveCodexProcess } from "../../plugin/broker-subagent/dist/codex-process.js";
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
 const serverPath = path.join(packageRoot, "plugin", "broker-subagent", "dist", "server.js");
@@ -35,7 +36,8 @@ const ROUTES = {
 async function findCodex() {
   const configured = process.env.MIXAGENTS_BROKER_CODEX_BIN;
   if (configured) return path.resolve(configured);
-  const names = process.platform === "win32" ? ["codex.exe", "codex.cmd"] : ["codex"];
+  if (process.platform === "win32") return resolveCodexProcess("codex").command;
+  const names = ["codex"];
   for (const directory of (process.env.PATH ?? "").split(path.delimiter)) {
     for (const name of names) {
       const candidate = path.join(directory, name);
@@ -208,6 +210,13 @@ async function launchBroker(installation) {
   };
   for (const name of Object.keys(environment)) {
     if (environment[name] === undefined) delete environment[name];
+  }
+  if (process.platform === "win32") {
+    for (const key of ["SystemDrive","ComSpec","PATHEXT","TEMP","TMP","WINDIR","ProgramFiles","ProgramData","USERNAME","USERDOMAIN"]) {
+      if (process.env[key]) environment[key] = process.env[key];
+    }
+    environment.APPDATA = path.join(installation.home,"AppData","Roaming");
+    environment.LOCALAPPDATA = path.join(installation.home,"AppData","Local");
   }
   const child = spawn(process.execPath, [serverPath], {
     env: environment,
@@ -683,6 +692,14 @@ promise("host approvals use native Guardian on the worker route", async () => {
   const client = await launchBroker(fixture);
   const cwd = fixture.workspace;
   try {
+    if (process.platform === "win32") {
+      await writeFile(path.join(cwd,"broker-probe.txt"),"probe-confirmed");
+      const read = await client.call("spawn_agent", { cwd, access:"read-only", task:"[[mock:workspace-read]]" }, hostMeta(cwd,"ask"));
+      const done = await client.wait(read.agentId);
+      assert.equal(done.sandbox, "read-only");
+      assert.equal(done.output, "read", JSON.stringify(mock.responseRequests().at(-1)?.functionOutputs));
+      assert.equal(client.elicitations.length, 0, "An ordinary workspace read requested approval");
+    }
     for (const [mode, marker, expected] of [
       ["auto", "review", "ran"], ["auto", "review-deny", "blocked"], ["ask", "review", "ran"],
     ]) {

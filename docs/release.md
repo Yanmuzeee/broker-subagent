@@ -2,16 +2,29 @@
 
 ## 用户
 
-完整安装步骤见[首页](../README.md)。在实际运行 Codex 的每个用户环境中安装。SSH 工作区在远端安装。两个插件共用一个 Git 市场，Codex App Server 启动时可检查更新。没有常驻检查程序、计划任务或自动信任。
+完整安装步骤见[首页](../README.md)。在实际运行 Codex 的每个用户环境中安装。Linux/SSH 流程不变；原生 Windows 使用同一 Git 市场和 `codex` 插件命令，不需要 WSL。SSH 工作区在远端安装。两个插件共用一个 Git 市场，Codex App Server 启动时可检查更新。没有常驻检查程序、计划任务或自动信任。
 
-从 [GitHub Releases](https://github.com/Yanmuzeee/broker-subagent/releases) 下载 `install.mjs` 和 `SHA256SUMS`，在 Linux 上核对后运行。脚本只依赖 Node.js、Git 和 Codex CLI。它不会创建账户、写入模型密钥、修改全局提示词或重启进程。
+从 [GitHub Releases](https://github.com/Yanmuzeee/broker-subagent/releases) 下载 `install.mjs` 和 `SHA256SUMS`，按平台核对后运行。脚本只依赖 Node.js 22.19+、支持 SHA-256 仓库的 Git 和当前 Codex CLI。它不会创建账户、写入模型密钥、修改全局提示词或重启进程。
+
+Linux / SSH：
 
 ```sh
 grep '  install.mjs$' SHA256SUMS | sha256sum --check
 node install.mjs
 ```
 
-也可以从源码根目录使用 `node packages/broker/scripts/install.mjs`。已安装同名市场时，按下面的说明更新或迁移。
+Windows PowerShell：
+
+```powershell
+$entry = (Get-Content .\SHA256SUMS | Where-Object { $_ -match '  install\.mjs$' }) -split '\s+'
+if (-not $entry) { throw 'install.mjs not listed in SHA256SUMS' }
+if ((Get-FileHash .\install.mjs -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry[0]) {
+  throw 'install.mjs SHA-256 mismatch'
+}
+node .\install.mjs
+```
+
+Windows 安装脚本直接启动原生 `codex.exe`，能识别 npm 安装路径。若使用自定义包装脚本，将 `MIXAGENTS_BROKER_CODEX_BIN` 设为 `codex.exe` 的绝对路径。也可以从源码根目录运行 `node packages/broker/scripts/install.mjs`。会话开关和凭据配置见[首页](../README.md)。
 
 ### 迁移旧的本地市场
 
@@ -19,14 +32,14 @@ node install.mjs
 
 旧版 0.2.18 至 0.2.20 单独复制到 `~/.agents/skills` 的四个快捷技能，仅在内容完全匹配时移至同级备份目录。保留自定义副本，以免覆盖用户改动。若仍有重复入口，请核对自定义副本。更早的 `codex-broker-subagent` 或 `mixagents` 市场由用户自行确认停用，避免同时加载两个名为 `broker` 的 MCP 服务。
 
-在 `/hooks` 中核对并信任 `broker-hooks` 的提交、通知和停止命令。原单包的钩子授权不会转移。钩子包内容发生变化时，须重新审核。旧配置、密钥与会话状态路径继续兼容。老版本的全局 Broker 提示段可按需自行移除，新安装无须写入 AGENTS.md。
+在 `/hooks` 中核对并信任 `broker-hooks` 的提交、通知和停止命令。原单包的钩子授权不会转移。0.2.23 随附 `broker-hooks` 0.1.1；钩子包有变更，升级后须在所有系统（包括 Linux、SSH 主机和 Windows）上重新审核。既有配置、密钥与会话状态路径继续兼容。老版本的全局 Broker 提示段可按需自行移除，新安装无须写入 AGENTS.md。
 
 ### 更新与回退
 
 - 手动更新可用 `codex plugin marketplace upgrade broker-subagent` 或 `node install.mjs --update`。
 - 查看安装版本用 `codex plugin list --marketplace broker-subagent --json`。核对实际运行版本用 `$broker status`。已打开的进程可能沿用旧连接，待任务结束后重连或重启 App Server，继续原对话即可。
 - 使用最新的安装脚本。回退到已发布的构建可用 `node install.mjs --migrate --ref dist-v0.2.21`，换成目标版本号。固定标签期间不跟随最新版本。用 `node install.mjs --migrate` 返回 stable。源码标签 `codex-vX.Y.Z` 不包含运行产物。
-- 离线恢复可解压同版本的 `*-marketplace.tar.gz` 到长期保留的新目录，执行 `node install.mjs --migrate --local /absolute/path/to/directory`。本地市场不会自动跟随 Git。
+- 离线恢复可解压同版本的 `*-marketplace.tar.gz` 到长期保留的新目录，执行 `node install.mjs --migrate --local /absolute/path/to/directory`（Windows 使用 `--local D:\path\to\directory`）。本地市场不会自动跟随 Git。
 - 卸载时分别运行 `codex plugin remove broker-subagent@broker-subagent`、`codex plugin remove broker-hooks@broker-subagent` 和 `codex plugin marketplace remove broker-subagent`。凭据与历史由用户保管。
 
 ## 维护者
