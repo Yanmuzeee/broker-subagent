@@ -127,6 +127,7 @@ Windows workers prefer MXC where supported. Codex may prompt for a workspace rea
 
 - If `$broker status` reports `missingEnvironment`, check the environment of the process that started Codex. If PowerShell blocks the npm `codex.ps1` shim, use `codex.cmd`.
 - If a worker cannot start, verify that Node.js and Codex are on `PATH`. For custom launchers set `MIXAGENTS_BROKER_CODEX_BIN` to the absolute path of `codex.exe`.
+- If Codex grants only read access, Broker rejects a workspace-write dispatch before sending the task. Request read-only investigation or use a supported Windows sandbox or Linux host for writing.
 - On Windows, `parentDelivery: "fallback"` is expected. The controller receives reports via `wait_agent` and `read_report`. Interactive approvals require MCP elicitation. A request that cannot be presented is declined.
 - When connecting from Windows to Linux over SSH, use the remote Linux configuration. Native parent mail remains available there.
 

@@ -764,11 +764,17 @@ export class AppServerRuntime extends EventEmitter {
       );
     }
 
+    if (process.platform === "win32" && permissions.sandbox === "workspace-write" &&
+        isRecord(response) && isRecord(response.sandbox) && response.sandbox.type === "readOnly" &&
+        response.approvalPolicy === permissions.approvalPolicy && response.approvalsReviewer === permissions.approvalsReviewer) {
+      throw new BrokerError("permission_mismatch",
+        "Codex limited this Windows worker to read-only. No task was sent. Use read-only access for analysis or configure a supported Windows sandbox for writing.");
+    }
     if (!isRecord(response) || response.approvalPolicy !== permissions.approvalPolicy ||
         response.approvalsReviewer !== permissions.approvalsReviewer ||
         !isRecord(response.sandbox) ||
         response.sandbox.type !== turnPermissions(permissions).sandboxPolicy.type) {
-      throw new BrokerError("permission_mismatch", "Codex did not apply the requested worker permissions");
+      throw new BrokerError("permission_mismatch", "Codex did not apply the requested worker permissions. No task was sent.");
     }
     check?.();
     const agent: InternalAgent = {

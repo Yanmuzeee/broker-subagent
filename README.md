@@ -83,6 +83,7 @@ Windows 子代理使用独立的 Codex 目录，在受支持的系统上优先�
 
 - `$broker status` 显示 `missingEnvironment` 时，请检查启动 Codex 的进程是否收到凭据。若 PowerShell 拦截 npm 的 `codex.ps1`，可使用 `codex.cmd`。
 - 无法启动子代理时，检查 Node.js 和 Codex 是否在 `PATH` 中。使用自定义启动脚本时，可将 `MIXAGENTS_BROKER_CODEX_BIN` 设为 `codex.exe` 的完整路径。
+- 若 Codex 只授予只读权限，Broker 会在发送写入任务前拒绝派发。可先派发只读调查。需要写入时，请使用支持工作区写入的沙箱或 Linux 主机。
 - Windows 上的 `parentDelivery: "fallback"` 属于正常状态。主会话通过 `wait_agent` 和 `read_report` 收取报告。交互式审批要求客户端支持 MCP elicitation，无法询问时请求会被拒绝。
 - Windows 桌面端通过 SSH 连接 Linux 时，按远端 Linux 的配置运行，仍可使用原生主会话直投。
 

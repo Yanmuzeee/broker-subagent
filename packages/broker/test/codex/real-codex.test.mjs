@@ -708,13 +708,27 @@ promise("host approvals use native Guardian on the worker route", async () => {
         assert.match(client.elicitations[0].message, /outside its sandbox[\s\S]*broker-probe\.txt/);
       }
       console.log("Windows read guard:",backend,"approval requests:",client.elicitations.length);
+      // Windows hosts with no available backend project legacy workspace-write
+      // to readOnly. Verify the broker refuses that mismatch before inference.
+      const before = mock.responseRequests().length;
+      const probe = await client.call("spawn_agent", { cwd, task:"[[reply:write-profile]]" }, hostMeta(cwd,"auto"));
+      const result = await client.wait(probe.agentId);
+      if (result.status === "failed") {
+        assert.match(result.error, /Codex limited this Windows worker to read-only/);
+        assert.equal(mock.responseRequests().length, before);
+      } else {
+        assert.equal(result.sandbox, "workspace-write");
+        assert.equal(result.output, "mock final: write-profile");
+        assert.equal(mock.responseRequests().at(-1).turn.sandbox_mode,"workspace-write");
+      }
     }
     for (const [mode, marker, expected] of [
       ["auto", "review", "ran"], ["auto", "review-deny", "blocked"], ["ask", "review", "ran"],
     ]) {
       const offset = mock.requests.length;
       const prompts = client.elicitations.length;
-      const job = await client.call("spawn_agent", { cwd, task: `Print the test marker. [[mock:${marker}]]` }, hostMeta(cwd, mode));
+      const job = await client.call("spawn_agent", { cwd, ...(process.platform === "win32" && { access:"read-only" }),
+        task: `Print the test marker. [[mock:${marker}]]` }, hostMeta(cwd, mode));
       const done = await client.wait(job.agentId);
       const calls = mock.requests.slice(offset);
       const reviewers = calls.filter(c => c.subagent === "guardian");

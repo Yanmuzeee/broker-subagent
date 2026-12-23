@@ -128,6 +128,7 @@ Environment variables:
 ### Windows (native)
 
 - Workers prefer MXC where supported. Even a read may prompt if Codex cannot run commands in its sandbox. See [security notes](SECURITY.md).
+- If Windows returns a read-only sandbox for a workspace-write request, Broker stops before inference. Request `access: "read-only"` for investigation.
 - See the [quickstart](../../README.en.md) for installation and the PowerShell credential prompt. When connecting from Windows to Linux over SSH, configure the Linux host.
 - Conversation controls and notifications use `%USERPROFILE%\.local\state\mixagents-broker` independently of the worker `dataDir`.
 - If `$broker status` reports missing credentials, check the environment of the process that started Codex. A running desktop app cannot inherit changes made in another terminal.
