@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { linkDirectory } from "./fixtures/directory-link.mjs";
 import { fileURLToPath } from "node:url";
 
 import { Broker } from "../plugin/broker-subagent/dist/broker.js";
@@ -322,7 +323,7 @@ test("workspace realpath cannot escape an allowed root through a symlink", async
     const outside = path.join(app.root, "outside");
     const linked = path.join(app.workspace, "linked-outside");
     await mkdir(outside);
-    await symlink(outside, linked, "dir");
+    await linkDirectory(outside, linked);
     await assert.rejects(
       app.broker.spawnAgent({
         route: "test-route",
