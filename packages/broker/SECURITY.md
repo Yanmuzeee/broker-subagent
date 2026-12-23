@@ -45,7 +45,9 @@ capability, proxy variables and default credential-like names from commands
 the model runs. Tool arguments, assignments, runtime metadata and Broker's
 stored coordination records never contain credentials.
 
-With the default user config at `~/.config/mixagents/broker.json` (no alternate
+On native Windows, supply the map through the launcher. Broker does not read
+an adjacent credential file under `%APPDATA%\MixAgents`. On Linux and macOS,
+with the default user config at `~/.config/mixagents/broker.json` (no alternate
 config or `XDG_CONFIG_HOME` override), Broker also reads an adjacent
 `~/.config/mixagents/credentials.json` when `MIXAGENTS_BROKER_CREDENTIALS_JSON`
 is unset. It must be a regular, user-owned file with mode `0600` and no
@@ -107,6 +109,9 @@ self-contained local commands. The hooks send no network requests, store no
 message bodies, start no workers and load no code from the core plugin. Review
 and trust them in `/hooks`; review again if the package changes.
 
+- The hook state paths below use the account home (`%USERPROFILE%` on Windows)
+  independently of the worker data directory. On Windows, keep these paths
+  private through profile ACLs. POSIX file modes apply only on POSIX hosts.
 - **Switch state:** the `UserPromptSubmit` hook inspects submitted text for
   explicit controls without storing or forwarding that text. It stores a
   random generation, hashed turn ID and confirmation under
@@ -118,6 +123,14 @@ and trust them in `/hooks`; review again if the package changes.
 - **Notification state:** the `PostToolUse` hook uses an empty per-thread signal
   file under `~/.local/state/mixagents-broker/notices/` and a random watch-lease
   token; no message content is written.
+
+## Native Windows isolation
+
+Each worker has its own Codex home and cannot reuse the desktop's elevated
+sandbox installation. Broker prefers MXC where supported. Codex controls the
+available backends. If a command cannot run in the sandbox, even reading a file
+may require approval. Broker never grants elevation to work around a failed
+sandbox. See the [Codex Windows sandbox guide](https://learn.chatgpt.com/docs/windows/windows-sandbox).
 
 ## Broker data directory
 

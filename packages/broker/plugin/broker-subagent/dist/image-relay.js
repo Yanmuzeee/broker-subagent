@@ -37,7 +37,7 @@ function eligible(route, environment) {
         return false;
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(host)))
         return false;
-    if (route.envKey === RELAY_ENV || Object.values(route.envHttpHeaders).includes(RELAY_ENV) ||
+    if ([route.envKey, ...Object.values(route.envHttpHeaders)].some(key => (process.platform === "win32" ? key?.toUpperCase() : key) === RELAY_ENV) ||
         Object.keys(route.envHttpHeaders).some(k => [CACHE_HEADER, RELAY_HEADER].includes(k.toLowerCase())))
         return false;
     // Preserve the native client's network path when Node cannot match its proxy or CA settings.

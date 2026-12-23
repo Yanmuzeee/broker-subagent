@@ -7,3 +7,5 @@ Install alongside `broker-subagent`. Review the three commands in Codex with `/h
 - `Interrupt` signals the worker group for the stopped conversation.
 
 The hooks use per-user local files. They do not send network requests, store message bodies, start workers or load code from the core plugin. If this package changes, review its new contents before trusting the hooks again.
+
+On native Windows, Codex selects the matching `commandWindows` entry. Its fixed Node command reads the plugin root from the environment and loads the same file as on Linux, without interpolating a path into PowerShell or cmd.exe.

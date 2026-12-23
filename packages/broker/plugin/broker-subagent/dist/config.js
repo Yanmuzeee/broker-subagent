@@ -97,9 +97,18 @@ export function defaultDataDir(environment = process.env) {
     const root = environment.XDG_STATE_HOME ?? path.join(homedir(), ".local", "state");
     return path.join(root, "mixagents-broker");
 }
+// Copies of process.env lose native Windows case-insensitive lookup.
+export function environmentValue(environment, name) {
+    if (Object.hasOwn(environment, name) && environment[name])
+        return environment[name];
+    if (process.platform !== "win32")
+        return undefined;
+    const key = name.toLowerCase();
+    return Object.entries(environment).find(([k, value]) => value && k.toLowerCase() === key)?.[1];
+}
 export function materializeCredentialEnvironment(environment) {
     const result = { ...environment };
-    const encoded = environment[CREDENTIALS_ENVIRONMENT];
+    const encoded = environmentValue(environment, CREDENTIALS_ENVIRONMENT);
     if (!encoded) {
         return result;
     }
@@ -117,7 +126,7 @@ export function materializeCredentialEnvironment(environment) {
         if (!ENVIRONMENT_NAME.test(name) || typeof value !== "string" || value === "") {
             throw new BrokerError("invalid_credential_environment", `${CREDENTIALS_ENVIRONMENT} entries must map environment-variable names to non-empty strings`);
         }
-        if (!result[name]) {
+        if (!environmentValue(result, name)) {
             result[name] = value;
         }
     }
@@ -294,7 +303,8 @@ export async function loadConfig(configPath = defaultConfigPath(), environment =
     }
     let parsed;
     try {
-        parsed = JSON.parse(contents);
+        // Windows PowerShell 5.1 writes a BOM with -Encoding UTF8.
+        parsed = JSON.parse(contents.replace(/^\uFEFF/, ""));
     }
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -307,7 +317,7 @@ export function routeView(route, config, environment = process.env) {
         ...(route.envKey ? [route.envKey] : []),
         ...Object.values(route.envHttpHeaders),
     ];
-    const missingEnvironment = [...new Set(environmentNames)].filter((name) => !environment[name]);
+    const missingEnvironment = [...new Set(environmentNames)].filter((name) => !environmentValue(environment, name));
     const view = {
         id: route.id,
         description: route.description,

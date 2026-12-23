@@ -4,7 +4,7 @@ import { chmod, mkdir, readFile, readdir, rename, writeFile } from "node:fs/prom
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { buildProcessInvocation, resolveCodexProcess } from "./codex-process.js";
-import { resolveWorkspace, WORKER_EFFORTS } from "./config.js";
+import { environmentValue, resolveWorkspace, WORKER_EFFORTS } from "./config.js";
 import { BrokerError, errorMessage } from "#shared/coordination/errors";
 import { JsonLinePeer, JsonRpcRemoteError } from "./jsonrpc.js";
 import { turnPermissions, workerPermissions } from "./permissions.js";
@@ -47,12 +47,6 @@ function workerInstructions(team) {
 }
 function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function environmentValue(environment, name) {
-    if (environment[name] || process.platform !== "win32") {
-        return environment[name];
-    }
-    return Object.entries(environment).find(([key, value]) => key.toLowerCase() === name.toLowerCase() && value)?.[1];
 }
 function stableValue(value) {
     if (Array.isArray(value)) {
@@ -120,7 +114,9 @@ export function renderRuntimeConfig(route, catalogPath) {
             lines.push(`model_auto_compact_token_limit = ${Math.floor(route.contextWindow * 0.9)}`);
         }
     }
-    lines.push("", "[agents]", "enabled = false", "", "[features]", "multi_agent = false", "multi_agent_v2 = false", "plugins = false", "", `[model_providers.${route.provider}]`, `name = ${tomlString(route.providerName)}`, `base_url = ${tomlString(route.baseUrl)}`, 'wire_api = "responses"', "requires_openai_auth = false");
+    lines.push("", "[agents]", "enabled = false", "", "[features]", 
+    // Let Codex select MXC on supported hosts. Do not set an alternate backend.
+    ...(process.platform === "win32" ? ["prefer_mxc = true"] : []), "multi_agent = false", "multi_agent_v2 = false", "plugins = false", "", `[model_providers.${route.provider}]`, `name = ${tomlString(route.providerName)}`, `base_url = ${tomlString(route.baseUrl)}`, 'wire_api = "responses"', "requires_openai_auth = false");
     if (route.envKey) {
         lines.push(`env_key = ${tomlString(route.envKey)}`);
         lines.push(`env_key_instructions = ${tomlString(`Set ${route.envKey} outside Codex before starting Broker.`)}`);
@@ -205,6 +201,10 @@ function filteredChildEnvironment(route, runtimeDirectory, environment) {
         "SSL_CERT_FILE",
         "SSL_CERT_DIR",
         "SystemRoot",
+        "SystemDrive",
+        "USERNAME",
+        "USERDOMAIN",
+        "ProgramW6432",
         "WINDIR",
         "ComSpec",
         "PATHEXT",
@@ -475,6 +475,7 @@ export class AppServerRuntime extends EventEmitter {
             peer.notify("initialized", {});
         }
         catch (error) {
+            child.stdin.end();
             child.kill();
             this.#peer = undefined;
             this.#child = undefined;
@@ -490,6 +491,9 @@ export class AppServerRuntime extends EventEmitter {
         this.#peer?.close(new Error("Broker is stopping"));
         this.#peer = undefined;
         if (this.#child && this.#child.exitCode === null) {
+            // A .cmd launcher can own descendants that also hold the stdio pipe.
+            // Deliver EOF to the App Server before terminating the launcher.
+            this.#child.stdin.end();
             this.#child.kill();
         }
         this.#child = undefined;
@@ -590,11 +594,16 @@ export class AppServerRuntime extends EventEmitter {
         if (effectiveProvider !== this.route.provider || effectiveModel !== this.route.model) {
             throw new BrokerError("route_mismatch", `App Server created ${effectiveProvider ?? "unknown"}/${effectiveModel ?? "unknown"}, expected ${this.route.provider}/${this.route.model}`);
         }
+        if (process.platform === "win32" && permissions.sandbox === "workspace-write" &&
+            isRecord(response) && isRecord(response.sandbox) && response.sandbox.type === "readOnly" &&
+            response.approvalPolicy === permissions.approvalPolicy && response.approvalsReviewer === permissions.approvalsReviewer) {
+            throw new BrokerError("permission_mismatch", "Codex limited this Windows worker to read-only. No task was sent. Use read-only access for analysis or configure a supported Windows sandbox for writing.");
+        }
         if (!isRecord(response) || response.approvalPolicy !== permissions.approvalPolicy ||
             response.approvalsReviewer !== permissions.approvalsReviewer ||
             !isRecord(response.sandbox) ||
             response.sandbox.type !== turnPermissions(permissions).sandboxPolicy.type) {
-            throw new BrokerError("permission_mismatch", "Codex did not apply the requested worker permissions");
+            throw new BrokerError("permission_mismatch", "Codex did not apply the requested worker permissions. No task was sent.");
         }
         check?.();
         const agent = {

@@ -3,6 +3,7 @@ export declare const WORKER_EFFORTS: readonly ["low", "medium", "high", "xhigh",
 export declare function launcherEnvironment(): Promise<NodeJS.ProcessEnv>;
 export declare function defaultConfigPath(environment?: NodeJS.ProcessEnv): string;
 export declare function defaultDataDir(environment?: NodeJS.ProcessEnv): string;
+export declare function environmentValue(environment: NodeJS.ProcessEnv, name: string): string | undefined;
 export declare function materializeCredentialEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 export declare function parseConfig(input: unknown, configPath: string, environment?: NodeJS.ProcessEnv): BrokerConfig;
 export declare function loadConfig(configPath?: string, environment?: NodeJS.ProcessEnv): Promise<BrokerConfig>;

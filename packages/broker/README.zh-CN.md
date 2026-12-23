@@ -64,7 +64,7 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 {"WORKER_API_KEY":"<secret>"}
 ```
 
-仅在使用默认用户配置 `~/.config/mixagents/broker.json`（未指定其他配置路径，也未覆盖 `XDG_CONFIG_HOME`）时，Broker 还会读取同目录私有的 `~/.config/mixagents/credentials.json`。该文件必须是当前用户所有、权限为 `0600` 的普通文件（不允许组/其他用户权限，拒绝符号链接）。`MIXAGENTS_BROKER_CREDENTIALS_JSON` 优先于该文件，且使用其他配置路径时必须通过环境变量提供。已存在的非空环境变量不会被覆盖。
+在 Linux/macOS 上，仅在使用默认用户配置 `~/.config/mixagents/broker.json`（未指定其他配置路径，也未覆盖 `XDG_CONFIG_HOME`）时，Broker 还会读取同目录私有的 `~/.config/mixagents/credentials.json`。该文件必须是当前用户所有、权限为 `0600` 的普通文件（不允许组/其他用户权限，拒绝符号链接）。`MIXAGENTS_BROKER_CREDENTIALS_JSON` 优先于该文件，且使用其他配置路径时必须通过环境变量提供。Windows 不会自动读取 `credentials.json`，请使用 `MIXAGENTS_BROKER_CREDENTIALS_JSON`。已存在的非空环境变量不会被覆盖。
 
 `routes` 会报告每条路由的 `available` 与 `missingEnvironment`，不会联系供应商。缺少被引用的变量时派发直接失败；Broker 不会改用其他 route、provider 或 model。
 
@@ -74,6 +74,15 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 - `MIXAGENTS_BROKER_DATA_DIR`：配置未设置 `dataDir` 时使用的状态目录。默认 Linux/macOS 为 `~/.local/state/mixagents-broker`（或 `$XDG_STATE_HOME/mixagents-broker`），Windows 为 `%LOCALAPPDATA%\MixAgents\Broker`。
 - `MIXAGENTS_BROKER_CODEX_BIN`：配置未设置 `codexBin` 时使用的 Codex 可执行文件。默认为 `PATH` 中的 `codex`。Windows 上通过 npm 安装的 Codex 会解析到同版本的原生 `codex.exe`，而不是 `.cmd`/`.ps1` shim。
 - `MIXAGENTS_BROKER_CREDENTIALS_JSON`：上述私有凭据映射。
+
+### Windows（原生）
+
+- 子代理优先使用 MXC。若 Codex 无法在沙箱中执行命令，普通文件读取也可能需要审批。详见[安全说明](SECURITY.md)。
+- 若工作区写入请求只获得只读权限，Broker 会在推理前停止派发。只需调查时，可指定 `access: "read-only"`。
+- 安装和 PowerShell 凭据输入示例见[首页](../../README.md)。请在实际运行 Codex 的系统上配置。Windows 桌面端连接 Linux SSH 主机时使用远端配置。
+- 原生 Windows 的对话开关和通知保存在 `%USERPROFILE%\.local\state\mixagents-broker` 下，独立于 worker 的 `dataDir`。
+- `$broker status` 显示缺少凭据时，请检查启动 Codex 的进程环境。已运行的桌面应用不会继承另一个终端中新设置的变量。
+- Windows 通过 `wait_agent` 和 `read_report` 收取报告。交互式审批需要宿主支持 MCP elicitation，无法询问时请求会被拒绝。
 
 ## 对话开关
 
@@ -154,7 +163,7 @@ MCP server 提供 8 个工具：
 | 归属与依赖 | 最多 32 个 `owns` 路径（每个 ≤ 300 字符）；最多 11 个 `dependsOn` 名称；worker 名称 ≤ 48 字符 |
 | 团队消息 | 消息 ≤ 24,000 字符；同伴消息 ≤ 1,500；每次任务最多 8 条 milestone 或 12 条其他报告；同伴收件箱 12 条 |
 | 报告 | 内联预览 ≤ 1,500 字符；每页 ≤ 4,096 字符 / 6,912 个序列化 JSON 字节；缓存 1,024 份报告 / 8M 字符；挂起结果超过 32,000 字符时要求 `needsBrief` |
-| 主会话直投 | 每条消息最多 256 KiB 脱敏证据（仅 Linux） |
+| 主会话直投 | 每条消息最多 256 KiB 脱敏证据（仅 Linux；Windows 回退到 MCP 的 `wait_agent`/`read_report`） |
 | 空闲卸载 | 静默 5 分钟后，在无后台终端且空闲时卸载 |
 | 图片复用 | 摘要 TTL 25 分钟（命中不续期）；15 分钟暂停；缓存未命中时重试一次；最多缓冲 128 MiB；每次请求 512 张图片；64 个凭据作用域；每个作用域 4,096 个摘要 |
 
@@ -202,7 +211,7 @@ worker 角色：`explorer`、`implementer`、`reviewer`、`tester`、`debugger`�
 
 ## Linux 主会话直投
 
-在 Linux 上，Broker 除 MCP 收件箱外，还可以把脱敏报告作为 Codex `agent_message` 直接投递到主会话。限制如下：
+在 Linux 上，Broker 除 MCP 收件箱外，还可以把脱敏报告作为 Codex `agent_message` 直接投递到主会话。Windows 不提供该通道（`parentDelivery` 为 `"fallback"`），请使用 MCP 的 `wait_agent` 和 `read_report`。限制如下：
 
 - 使用私有的 Codex App Server Unix 套接字和全新的服务实例。Broker 不接受调用方提供的 URL、套接字路径、作者、线程或回合。
 - 启动该实例前，在宿主设置中开启 `features.defer_mailbox_preemption = true`，并设置 `features.wake_on_agent_messages = false`。

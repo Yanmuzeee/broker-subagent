@@ -21,4 +21,6 @@ npm --prefix packages/broker run pack:check
 npm --prefix packages/broker run release
 ```
 
-`test:codex` uses a local Codex executable (`MIXAGENTS_BROKER_CODEX_BIN` overrides `codex` on `PATH`) and a local mock provider. Do not contact real providers, commit generated plugin bundles to the development branch, or include machine settings, secrets, or private fixtures in the repository. Report security issues as described in [SECURITY.md](../SECURITY.md).
+On native Windows, run `npm --prefix packages/broker run check`, then `npm --prefix packages/broker run test:windows` and `npm --prefix packages/broker run pack:check`. The full integration and release workflows run on Linux.
+
+The integration tests use a local Codex executable (`MIXAGENTS_BROKER_CODEX_BIN` overrides `codex` on `PATH`) and a local mock provider. Do not contact real providers, commit generated plugin bundles to the development branch, or include machine settings, secrets, or private fixtures in the repository. Report security issues as described in [SECURITY.md](../SECURITY.md).

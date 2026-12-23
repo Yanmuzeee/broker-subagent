@@ -30,8 +30,18 @@ function managedWindowsExecutable(managedRoot, arch) {
     catch {
         vendorRoot = path.join(managedRoot, "vendor");
     }
-    const executable = path.join(vendorRoot, target.targetTriple, "bin", "codex.exe");
-    return existsSync(executable) ? executable : undefined;
+    for (const subdir of ["bin", "codex"]) {
+        const executable = path.join(vendorRoot, target.targetTriple, subdir, "codex.exe");
+        if (existsSync(executable))
+            return executable;
+    }
+    return undefined;
+}
+function nativeBesideShim(shim, arch) {
+    if (!/^codex\.(cmd|ps1|bat)$/i.test(path.win32.basename(shim)))
+        return;
+    const root = path.win32.join(path.win32.dirname(shim), "node_modules", "@openai", "codex");
+    return managedWindowsExecutable(root, arch);
 }
 function windowsPathEntry(filename, environment) {
     const searchPath = environmentValue(environment, "PATH");
@@ -40,7 +50,7 @@ function windowsPathEntry(filename, environment) {
     }
     for (const rawDirectory of searchPath.split(";")) {
         const directory = rawDirectory.trim().replace(/^"|"$/g, "");
-        if (!directory) {
+        if (!path.win32.isAbsolute(directory)) {
             continue;
         }
         const candidate = path.win32.join(directory, filename);
@@ -64,10 +74,15 @@ export function resolveCodexProcess(codexBin, environment = process.env, options
         return { command: codexBin, prefixArgs: [] };
     }
     const extension = path.win32.extname(codexBin).toLowerCase();
-    if (extension === ".cmd" || extension === ".bat") {
+    if (extension === ".cmd" || extension === ".bat" || extension === ".ps1") {
         const resolved = path.win32.isAbsolute(codexBin)
             ? codexBin
             : windowsPathEntry(codexBin, environment) ?? codexBin;
+        const native = path.win32.isAbsolute(resolved) && nativeBesideShim(resolved, arch);
+        if (native)
+            return { command: native, prefixArgs: [] };
+        if (extension === ".ps1")
+            throw new BrokerError("invalid_codex_command", "Cannot resolve the PowerShell shim. Set codexBin to the full path to codex.exe.");
         return windowsScriptSpec(resolved);
     }
     if (codexBin.toLowerCase() !== "codex") {
@@ -84,18 +99,15 @@ export function resolveCodexProcess(codexBin, environment = process.env, options
     if (pathExecutable) {
         return { command: pathExecutable, prefixArgs: [] };
     }
-    const commandShim = windowsPathEntry("codex.cmd", environment);
-    if (commandShim) {
-        const inferredManagedRoot = path.win32.join(path.win32.dirname(commandShim), "node_modules", "@openai", "codex");
-        const inferredExecutable = managedWindowsExecutable(inferredManagedRoot, arch);
-        if (inferredExecutable) {
-            return { command: inferredExecutable, prefixArgs: [] };
-        }
-        return windowsScriptSpec(commandShim);
-    }
-    const batchShim = windowsPathEntry("codex.bat", environment);
-    if (batchShim) {
-        return windowsScriptSpec(batchShim);
+    for (const filename of ["codex.cmd", "codex.bat", "codex.ps1"]) {
+        const shim = windowsPathEntry(filename, environment);
+        if (!shim)
+            continue;
+        const native = nativeBesideShim(shim, arch);
+        if (native)
+            return { command: native, prefixArgs: [] };
+        if (filename !== "codex.ps1")
+            return windowsScriptSpec(shim);
     }
     return { command: "codex.exe", prefixArgs: [] };
 }

@@ -2,26 +2,66 @@
 // Explicit host-local installer. All plugin configuration changes go through Codex.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const {values: args} = parseArgs({ options: {
-  migrate:{type:"boolean"}, local:{type:"string"}, ref:{type:"string"},
-  update:{type:"boolean"}, help:{type:"boolean"},
-}});
+// The release installer must run before any plugin files exist. Locate the
+// native executable, never pass marketplace paths through a command shell.
+export function resolveCodexExecutable(env = process.env, {platform = process.platform, arch = process.arch} = {}) {
+  if (platform !== "win32") return "codex";
+  const vars = Object.fromEntries(Object.entries(env).map(([key,value])=>[key.toUpperCase(),value]));
+  const explicit = vars.MIXAGENTS_BROKER_CODEX_BIN;
+  const file = p => statSync(p,{throwIfNoEntry:false})?.isFile();
+  const cpu = { x64:"x86_64", arm64:"aarch64" }[arch];
+  function managed(root) {
+    if (!cpu || !root || !isAbsolute(root)) return;
+    const target = "codex-win32-" + arch;
+    for (const pkg of [join(root,"node_modules","@openai",target),join(dirname(root),target),root]) {
+      for (const sub of ["bin","codex"]) {
+        const exe = join(pkg,"vendor",cpu+"-pc-windows-msvc",sub,"codex.exe");
+        if (file(exe)) return exe;
+      }
+    }
+  }
+  function besideShim(dir) {
+    const modules = basename(dir).toLowerCase() === ".bin" ? dirname(dir) : join(dir,"node_modules");
+    return managed(join(modules,"@openai","codex"));
+  }
+  if (explicit && explicit.toLowerCase() !== "codex") {
+    if (isAbsolute(explicit) && file(explicit)) {
+      if (/\.exe$/i.test(explicit)) return explicit;
+      if (/^codex\.(cmd|ps1|bat)$/i.test(basename(explicit))) {
+        const exe = besideShim(dirname(explicit));
+        if (exe) return exe;
+      }
+    }
+  } else {
+    const npm = managed(vars.CODEX_MANAGED_PACKAGE_ROOT);
+    if (npm) return npm;
+    const dirs = (vars.PATH??"").split(";").map(p=>p.trim().replace(/^"|"$/g,"")).filter(isAbsolute);
+    const direct = dirs.map(dir=>join(dir,"codex.exe")).find(file);
+    if (direct) return direct;
+    for (const dir of dirs) {
+      if (!["codex.cmd","codex.ps1","codex.bat"].some(name=>file(join(dir,name)))) continue;
+      const exe = besideShim(dir);
+      if (exe) return exe;
+    }
+  }
+  throw Error("Install Codex or set MIXAGENTS_BROKER_CODEX_BIN to the full path of codex.exe.");
+}
+
+let args, scratch, executable;
 const name = "broker-subagent";
 const ids = [name,"broker-hooks"].map(id => id+"@"+name);
 const source = "https://github.com/Yanmuzeee/broker-subagent.git";
-const ref = args.ref ?? "stable";
-const scratch = mkdtempSync(join(tmpdir(), "broker-install-"));
 
 function codex(argv, home) {
   const env = {...process.env, GIT_TERMINAL_PROMPT:"0"};
   if (home) env.CODEX_HOME = home;
   try {
-    return JSON.parse(execFileSync("codex", ["plugin",...argv,"--json"], {
+    return JSON.parse(execFileSync(executable, ["plugin",...argv,"--json"], {
       env, cwd:scratch, encoding:"utf8",timeout:120000,stdio:["ignore","pipe","pipe"],
     }));
   } catch (e) {
@@ -117,6 +157,10 @@ function previousSource(market) {
 
 function main() {
   if (args.help) return console.log("node install.mjs [--migrate] [--ref stable|dist-vX.Y.Z | --local DIR]   or   node install.mjs --update");
+  const ref = args.ref ?? "stable";
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 19)) throw Error("Broker requires Node.js 22.19+.");
+  executable = resolveCodexExecutable();
   if (args.update) {
     if (args.migrate || args.ref || args.local) throw Error("Run --update separately.");
     check(codex(["marketplace","upgrade",name]));
@@ -152,6 +196,14 @@ function main() {
   console.log("Review broker-hooks in /hooks, configure your provider and check $broker status. No host process was restarted.");
 }
 
-try { main(); }
-catch (e) { console.error(e.message); process.exitCode=1; }
-finally { rmSync(scratch,{recursive:true,force:true}); }
+if (import.meta.main === undefined) throw Error("Use Node.js 22.19+ or a newer supported LTS.");
+if (import.meta.main) {
+  ({values: args} = parseArgs({ options: {
+    migrate:{type:"boolean"}, local:{type:"string"}, ref:{type:"string"},
+    update:{type:"boolean"}, help:{type:"boolean"},
+  }}));
+  scratch = mkdtempSync(join(tmpdir(), "broker-install-"));
+  try { main(); }
+  catch (e) { console.error(e.message); process.exitCode=1; }
+  finally { rmSync(scratch,{recursive:true,force:true,maxRetries:5}); }
+}
