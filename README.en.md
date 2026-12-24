@@ -117,6 +117,7 @@ tokens in `broker.json`, URLs, command arguments, or shell history.
 - `$broker-on` (qualified: `$broker-subagent:broker-on`) enables Broker for this conversation; you can include a task in the same message.
 - `$broker-status` (or bare `$broker`; qualified: `$broker-subagent:broker-status` / `$broker-subagent:broker`) checks status.
 - `$broker-off` (qualified: `$broker-subagent:broker-off`) stops new dispatches.
+- If the controller turn fails or is interrupted, Broker cancels that turn's workers only from confirmed status or confirmed status-channel loss; see [parent failure status](packages/broker/README.md#parent-failure-status).
 
 Ultra mode always disables Broker. If an explicit on request stays off, confirm
 `broker-hooks@broker-subagent` is installed and trusted in `/hooks`.

@@ -1,7 +1,9 @@
+import type { TurnWatch } from "./turn-watch.js";
 export type DispatchGuard = (() => void) & {
     interrupted?: () => boolean;
     generation?: string;
     turnId?: string;
+    watch?: TurnWatch;
 };
 export declare function resolveMode(thread: string, turn: string, effort: unknown): {
     enabled: boolean;

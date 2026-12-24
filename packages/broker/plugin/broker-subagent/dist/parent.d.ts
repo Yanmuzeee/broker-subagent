@@ -18,6 +18,7 @@ export interface ParentChannel {
     request(method: Method, params: Json): Promise<Json>;
     close(): void;
 }
+export declare function openTurnChannel(): Promise<ParentChannel | undefined>;
 export declare function parentCapability(): Promise<"available" | "fallback">;
 export declare function injectEvidence(channel: ParentChannel, provider: string, mail: ParentMail, valid: () => boolean): Promise<Delivery>;
 export declare class ParentDelivery {

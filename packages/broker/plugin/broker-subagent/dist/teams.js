@@ -1,4 +1,5 @@
 import { MAX_BATCH_SIZE } from "./types.js";
+import { canObserve, TurnSource, TurnWatch } from "./turn-watch.js";
 import { environmentValue } from "./config.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
@@ -66,6 +67,8 @@ function dispatchExpired(job) {
 export class Teams {
     broker;
     #jobs = new Set();
+    #watches = new Map();
+    #stoppedTurns = new Set();
     #sessions = new Map();
     #events = new EventEmitter();
     #restoredResults = new WeakMap();
@@ -92,6 +95,47 @@ export class Teams {
     #changed() {
         this.#revision++;
         this.#events.emit("change");
+    }
+    #track(session, check) {
+        if (!check?.turnId || !check.generation || !canObserve(session, check.turnId))
+            return;
+        const key = session + "/" + check.turnId;
+        const existing = this.#watches.get(key);
+        if (existing) {
+            check.watch = existing;
+            return;
+        }
+        const owns = (job) => job.state !== "done" &&
+            (job.dispatch.check?.watch === watch || job.origin?.check.watch === watch);
+        const watch = new TurnWatch(new TurnSource(session, check.turnId), () => !this.#closed && [...this.#jobs].some(owns), () => {
+            // Revoke the entire batch before the first active worker frees a slot.
+            // Active turns use the same id-checked interrupt path as a manual stop.
+            if (watch.stopped) {
+                this.#stoppedTurns.add(key);
+                if (this.#stoppedTurns.size > 128)
+                    this.#stoppedTurns.delete(this.#stoppedTurns.values().next().value);
+            }
+            if (watch.stopped)
+                for (const job of this.#jobs) {
+                    if (!owns(job))
+                        continue;
+                    if (job.state === "queued")
+                        this.#finish(job, "interrupted", "Controller failed or disconnected before dispatch");
+                    else if (job.state === "active")
+                        this.#discard(job);
+                }
+            this.#changed();
+            this.#schedule();
+        }, () => this.#watches.delete(key));
+        this.#watches.set(key, watch);
+        check.watch = watch;
+        void watch.refresh();
+    }
+    #checkTurn(session, check) {
+        check?.();
+        if (check?.turnId && this.#stoppedTurns.has(session + "/" + check.turnId)) {
+            throw new BrokerError("broker_disabled", "The controller turn stopped. Wait for a new controller request.");
+        }
     }
     #post(job, kind, message, to, saved, event) {
         if (this.#closed)
@@ -534,6 +578,7 @@ export class Teams {
             connect: activity => { job.activity = activity; },
             update: (view, announce, commentary) => this.#update(job, view, announce, commentary),
             keepBackground: job.spec.keepBackground,
+            controllerStopped: () => !!job.dispatch.check?.watch?.stopped,
             canRelease: () => job.state === "done" && !job.followUps?.length && !job.resume,
             registerNotice: notify => { job.notify = notify; },
             message: (args, callId) => {
@@ -673,8 +718,11 @@ export class Teams {
                 this.#finish(j, "failed", "Dependency failed or was interrupted");
                 continue;
             }
-            if (decision === "wait" || (j.dispatch.host?.sandbox === "danger-full-access" && j.session !== live))
+            if (decision === "wait" || j.dispatch.check?.watch?.holding ||
+                (j.dispatch.host?.sandbox === "danger-full-access" && j.session !== live)) {
+                j.deferred = true;
                 continue;
+            }
             j.state = "opening";
             this.#opening++;
             starts.push(this.#start(j, records));
@@ -703,6 +751,19 @@ export class Teams {
     }
     async #start(job, records) {
         const { prepared: p, session } = job;
+        const watch = job.dispatch.check?.watch;
+        if (watch && (job.deferred || job.resume)) {
+            // A worker finishing between monitor ticks must not release a successor
+            // into a failed parent turn. Reserve its slot until the check completes.
+            await watch.refresh();
+            if (this.#closed || dispatchExpired(job) || watch.holding) {
+                this.#opening--;
+                job.state = "queued";
+                if (!this.#closed)
+                    this.#schedule();
+                return;
+            }
+        }
         const resume = job.resume;
         let previous;
         const updates = job.followUps ?? [];
@@ -793,7 +854,7 @@ export class Teams {
             invalid("context must be a short, non-sensitive controller brief");
         }
         const prepared = await this.broker.prepare(dispatch, items);
-        dispatch.check?.();
+        this.#checkTurn(session, dispatch.check);
         const box = this.#box(session);
         const key = JSON.stringify([prepared[0].cwd, prepared[0].route.id]);
         const goal = key + "/" + scope;
@@ -831,11 +892,12 @@ export class Teams {
             this.#jobs.add(job);
             batch.push(job);
         }
+        this.#track(session, dispatch.check);
         await this.#pump(session);
         return args.tasks ? { agents: batch.map(job => this.#display(job)) } : this.#display(batch[0]);
     }
     async send(session, args, host, check, clientRoots) {
-        check();
+        this.#checkTurn(session, check);
         let job = this.#find(session, args.agentId);
         let fromDisk = false;
         if (typeof args.message !== "string" || !args.message.trim())
@@ -850,7 +912,7 @@ export class Teams {
                 throw new BrokerError("wrong_team", "Worker is not bound to this chat");
             const dispatch = { cwd: saved.cwd, host, check, clientRoots };
             const prepared = await this.broker.prepareResume(saved.agentId, dispatch);
-            check();
+            this.#checkTurn(session, check);
             // Two parallel follow-ups must not create independent owners.
             job = this.#find(session, args.agentId);
             if (!job) {
@@ -873,6 +935,7 @@ export class Teams {
             }
             pending.push(message);
             job.dispatch = { ...job.dispatch, host, check };
+            this.#track(session, check);
             this.#notice(job);
             this.#changed();
             return { ...this.#display(job), delivery: "queued" };
@@ -904,6 +967,7 @@ export class Teams {
                 next.batch.push(next);
             this.#jobs.delete(job);
             this.#jobs.add(next);
+            this.#track(session, check);
             try {
                 const view = await this.broker.send(id(job), message, host, this.#port(next), check);
                 this.#update(next, view);
@@ -921,8 +985,11 @@ export class Teams {
         if (job.state !== "active")
             invalid("Worker is starting");
         const view = await this.broker.send(id(job), message, host, undefined, check, urgent);
-        if (job.state === "active")
+        if (job.state === "active") {
+            job.dispatch = { ...job.dispatch, host, check };
+            this.#track(session, check);
             this.#update(job, view);
+        }
         return { ...this.#display(job), delivery: "urgent" };
     }
     async release(session, args, host, check) {
@@ -1121,6 +1188,8 @@ export class Teams {
     }
     close() {
         this.#closed = true;
+        for (const watch of this.#watches.values())
+            watch.close();
         this.#changed();
         for (const box of this.#sessions.values()) {
             box.parent.close();

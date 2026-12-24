@@ -26,10 +26,11 @@ export function dispatchGuard(thread, mode) {
     if (!mode.enabled || !mode.token)
         throw disabled();
     const file = marker(thread) + ".stop";
-    const interrupted = () => read(file) !== mode.stop;
-    return Object.assign(() => {
+    const interrupted = () => !!guard.watch?.stopped || read(file) !== mode.stop;
+    const guard = Object.assign(() => {
         const current = state(thread);
         if (!current?.active || current.token !== mode.token || interrupted())
             throw disabled();
     }, { interrupted, generation: mode.token, turnId: mode.turnId });
+    return guard;
 }

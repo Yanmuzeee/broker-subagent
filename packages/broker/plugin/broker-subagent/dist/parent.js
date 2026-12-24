@@ -116,6 +116,13 @@ async function safePolicy(channel, threadId) {
     const enabled = (name) => data.find(v => object(v) && v.name === name)?.enabled;
     return enabled(names[0]) === true && enabled(names[1]) === false;
 }
+// The observer shares the verified local transport, never the mail write path.
+export async function openTurnChannel() {
+    if (process.env.CODEX_HOME && path.resolve(process.env.CODEX_HOME) !== path.join(homedir(), ".codex"))
+        return;
+    const target = await endpoint();
+    return target ? openChannel(target.socket) : undefined;
+}
 export async function parentCapability() {
     let channel;
     try {

@@ -13,6 +13,7 @@ interface RuntimeSpec {
     process: ProcessSpec;
 }
 export interface WorkerPort {
+    controllerStopped?(): boolean;
     bind(snapshot: AgentSnapshot, cwd: string): void;
     update(snapshot: AgentSnapshot, announce?: boolean, commentary?: string): void;
     message(args: unknown, callId?: string): string;
@@ -32,6 +33,7 @@ interface InternalAgent {
     retired?: boolean;
     unloading?: Promise<void>;
     stoppingTurn?: string;
+    startingGuard?: DispatchGuard;
     interruptedAck?: boolean;
     permissions?: WorkerPermissions;
     threadId: string;

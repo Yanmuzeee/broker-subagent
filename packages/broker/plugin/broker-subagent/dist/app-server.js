@@ -526,7 +526,8 @@ export class AppServerRuntime extends EventEmitter {
         // Also observe silent model streams, with no dependency on a live wait_agent call.
         let pending = false;
         const tick = () => {
-            if (pending || agent.activeTurnId !== turnId || !interrupted())
+            if (pending || agent.activeTurnId !== turnId ||
+                (!interrupted() && !agent.port?.controllerStopped?.()))
                 return;
             pending = true;
             void this.#interruptTurn(agent, turnId).catch(() => {
@@ -621,6 +622,8 @@ export class AppServerRuntime extends EventEmitter {
             agent.events = this.#newEvents();
         this.#agents.set(thread.id, agent);
         this.#updated();
+        if (check)
+            agent.startingGuard = check;
         try {
             const turnResponse = await this.#request("turn/start", {
                 threadId: thread.id,
@@ -644,6 +647,9 @@ export class AppServerRuntime extends EventEmitter {
             else if (agent.activeTurnId && agent.status === "running") {
                 this.#watch(agent, check);
             }
+        }
+        finally {
+            delete agent.startingGuard;
         }
         this.#updated();
         return this.snapshot(agent);
@@ -877,6 +883,8 @@ export class AppServerRuntime extends EventEmitter {
         }
         delete agent.output;
         delete agent.error;
+        if (!steer && check)
+            agent.startingGuard = check;
         try {
             if (steer) {
                 await this.#request("turn/steer", {
@@ -913,6 +921,10 @@ export class AppServerRuntime extends EventEmitter {
             else if (agent.activeTurnId && agent.status === "running") {
                 this.#watch(agent, check);
             }
+        }
+        finally {
+            if (!steer)
+                delete agent.startingGuard;
         }
         this.#updated();
         return this.snapshot(agent);
@@ -1179,12 +1191,15 @@ export class AppServerRuntime extends EventEmitter {
             }
         }
         if (method === "turn/started" && isRecord(params.turn) && typeof params.turn.id === "string" &&
-            !agent.ignoredTurnIds.has(params.turn.id)) {
+            !agent.ignoredTurnIds.has(params.turn.id) && (!agent.activeTurnId || agent.activeTurnId === params.turn.id)) {
             this.#cancelRetire(agent);
             agent.activeTurnId = params.turn.id;
             agent.status = "running";
             delete agent.output;
             delete agent.error;
+            // The notification can precede the turn/start reply by a full RPC timeout.
+            if (agent.startingGuard)
+                this.#watch(agent, agent.startingGuard);
             this.#updated();
             return;
         }
@@ -1208,6 +1223,10 @@ export class AppServerRuntime extends EventEmitter {
             }
             if (turn.status === "interrupted")
                 this.#cancelInteractions(agent);
+            // A late duplicate must not complete the next assignment before it has a turn ID.
+            agent.ignoredTurnIds.add(turn.id);
+            if (agent.ignoredTurnIds.size > 128)
+                agent.ignoredTurnIds.delete(agent.ignoredTurnIds.values().next().value);
             delete agent.activeTurnId;
             agent.status = statusFromTurn(turn);
             const output = extractTurnOutput(turn) ?? agent.output;
