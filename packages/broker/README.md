@@ -162,12 +162,21 @@ in the same turn.
   workers are interrupted and pending jobs and follow-ups are cancelled.
   History survives and work resumes only on explicit controller action. An
   idle parent does not emit `Interrupt`.
+- A terminal `failed` or `interrupted` controller turn also cancels workers
+  for that turn; see [Parent failure status](#parent-failure-status).
 - When enabled, the controller may proactively delegate independent goals,
   including mid-turn additions, while keeping critical-path work local and
   personally verifying critical changes.
 
 Plugin labels, status codes (such as `"stage": "processing"`) and generated
 summaries use English; the controller replies in the conversation language.
+
+### Parent failure status
+
+- A terminal `failed` or `interrupted` status cancels workers, queued tasks and follow-ups from that controller turn. Terminals marked `keepBackground: true` are preserved. Resuming the conversation requires an explicit follow-up to restart work.
+- Retries and normal completion leave workers running. A closed desktop window or SSH disconnect alone does not establish failure on the remote host.
+- While work is pending, Broker checks the exact host thread and turn. Loss of a previously working status source holds queued starts for up to 30 seconds. Recovery releases the hold. Sustained loss cancels work. Hosts that never supplied status retain manual stopping without a timeout.
+- Broker uses the private local Codex socket where available and can look up status in the local `thread_history_1.sqlite` in read-only mode. It never reads message bodies, wakes the controller or calls a model for this check. See [Security](SECURITY.md).
 
 ## Scopes and coordination
 

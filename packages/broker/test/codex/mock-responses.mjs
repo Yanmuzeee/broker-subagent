@@ -161,6 +161,28 @@ export async function startMockProvider(controllerAction) {
 
       if (controllerAction && record.path === "/controller/responses") {
         const action = controllerAction(record);
+        if (action?.failure) {
+          record.failure = action.failure;
+          event(response, { type: "response.created", response: { id } });
+          const timer = setTimeout(() => {
+            if (response.destroyed) return;
+            if (action.failure === "disconnect") {
+              response.destroy();
+            } else {
+              event(response, {
+                type: "response.failed",
+                response: {
+                  id,
+                  status: "failed",
+                  error: { code: "invalid_prompt", message: "fixture request failed" },
+                },
+              });
+              response.end();
+            }
+          }, action.delayMs ?? 350);
+          response.on("close", () => clearTimeout(timer));
+          return;
+        }
         if(action?.hold){
           event(response,{type:"response.created",response:{id}});
           held.add(response);

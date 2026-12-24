@@ -37,6 +37,9 @@ test("real parent and Broker deliver directly despite a clipped Code Mode wrappe
       if(step===4)return {code:
         'await tools.mcp__broker__spawn_agent({cwd:'+JSON.stringify(cwd)+',name:"late",task:"[[mock:thinking]] delayed_fixture"});text("started")'};
       if(step===5)return {hold:true};
+      if(step===10)return {code:
+        'await tools.mcp__broker__spawn_agent({cwd:'+JSON.stringify(cwd)+',name:"stream",task:"[[mock:thinking]] socket_failure"});text("started")'};
+      if(step===11)return {failure:"failed",delayMs:700};
       if(step===7)return {code:
         'const x=await tools.mcp__broker__spawn_agent({cwd:'+JSON.stringify(cwd)+',scope:"gate",context:"x".repeat(7000)+"BRIEF_END",tasks:['+
         '{name:"gated",role:"reviewer",task:"[[mock:report]]",requireReview:true},'+
@@ -68,6 +71,7 @@ test("real parent and Broker deliver directly despite a clipped Code Mode wrappe
       const command='"'+process.execPath+'" "'+path.join(dist,"../../broker-hooks/dist/switch.js")+'"';
       await writeFile(path.join(codex,"hooks.json"),JSON.stringify({hooks:{UserPromptSubmit:[{hooks:[{type:"command",command,timeout:5}]}]}}));
       await writeFile(path.join(codex,"config.toml"),[
+        'sqlite_home='+JSON.stringify(path.join(home,"private-sqlite")),
         'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
         '[model_providers.controller]','name="controller"','base_url="'+mock.origin+'/controller"','wire_api="responses"',
         '[features]','code_mode=true','defer_mailbox_preemption=true','wake_on_agent_messages=false','multi_agent_v2=false',
@@ -172,6 +176,15 @@ test("real parent and Broker deliver directly despite a clipped Code Mode wrappe
       assert.equal(downstream.length,1);
       assert.ok(downstream[0].userText.includes("BRIEF_END"));
       assert.ok(downstream[0].userText.includes("END_OF_HANDOFF"));
+      // Only the verified socket can see this turn. A terminal failure must
+      // interrupt the worker without polling the MCP server or waking Codex.
+      await assert.rejects(access(path.join(codex,"thread_history_1.sqlite")),{code:"ENOENT"});
+      await rpc("turn/start",{threadId,input:[{type:"text",text:"socket failure test",text_elements:[]}],effort:"high"});
+      const live=await mock.waitFor(r=>r.path==="/worker/responses"&&r.userText.includes("socket_failure"),10000,"socket worker");
+      for(let i=0;i<160 && !live.closed;i++)await delay(50);
+      assert.equal(events.at(-1),"failed");
+      assert.equal(live.closed,true);
+      assert.equal(ownerCalls.length,11);
       await writeFile(arm,JSON.stringify({version:1,provider:"controller"}));
       const warm=await rpc("mcpServer/tool/call",{threadId,server:"broker",tool:"routes",arguments:{}});
       assert.equal(warm.structuredContent.parentDelivery,"fallback");

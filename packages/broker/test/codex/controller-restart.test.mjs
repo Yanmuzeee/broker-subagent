@@ -51,7 +51,7 @@ async function controller(home, workspace, installed = false) {
       return o.result;
     }
   }
-  async function turn(threadId,text,additionalInput) {
+  async function turn(threadId,text,additionalInput,expected="completed") {
     const {turn:started}=await rpc("turn/start",{threadId,input:[{type:"text",text,text_elements:[]}],effort:"high"});
     const results=[];
     let steerId,steered=false;
@@ -80,7 +80,9 @@ async function controller(home, workspace, installed = false) {
         }
       }
       if(o.method==="turn/completed") {
-        assert.equal(o.params.turn.status,"completed");
+        const parent=o.params.turn;
+        assert.equal(parent.status,expected,JSON.stringify(parent.error));
+        if (expected==="failed") assert.ok(parent.error?.message,"failed parent turn must carry an error");
         if (additionalInput) assert.ok(steered);
         return results;
       }
@@ -274,31 +276,35 @@ test("a steered independent goal can start before the original worker finishes",
 
 // A new user's local install. No hand-written MCP config, global AGENTS.md,
 // copied skills, live provider credentials or pre-existing hook trust.
-test("a fresh user can install, opt in, delegate to a configured route and switch off", {timeout:120000},async()=>{
-  const home = await realpath(await mkdtemp(path.join(tmpdir(),"broker new 用户-")));
-  const workspace = path.join(home,"project");
+async function installFixture(home,workspace,mock) {
   const env = isolatedEnvironment(home);
   const config = win ? path.join(env.APPDATA,"MixAgents") : path.join(home,".config","mixagents");
   const root = fileURLToPath(new URL("../../../../",import.meta.url));
+  await mkdir(workspace);
+  await mkdir(config,{recursive:true,mode:0o700});
+  await writeFile(path.join(config,"broker.json"),"\uFEFF" + JSON.stringify({maxConcurrentAgents:1,defaultRoute:"custom",
+    routes:{custom:{description:"Local reader",provider:"third_party",model:"test-worker",baseUrl:mock.origin+"/worker",
+      envKey:"WORKER_API_KEY",maxAccess:"read-only"}}}));
+  if (!win) await writeFile(path.join(config,"credentials.json"),JSON.stringify({WORKER_API_KEY:"mock-worker-value"}),{mode:0o600});
+  await writeFile(path.join(home,"config.toml"),[
+    'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
+    '[model_providers.controller]','name="controller"','base_url="'+mock.origin+'/controller"','wire_api="responses"','stream_max_retries=1','request_max_retries=0',
+    '[projects.'+JSON.stringify(workspace)+']','trust_level="trusted"',
+  ].join("\n"));
+  execFileSync(process.execPath,[path.join(root,"packages/broker/scripts/install.mjs"),"--local",root],{
+    cwd:workspace, env, timeout:60000,
+  });
+  return controller(home,workspace,true);
+}
+
+test("a fresh user can install, opt in, delegate to a configured route and switch off", {timeout:120000},async()=>{
+  const home = await realpath(await mkdtemp(path.join(tmpdir(),"broker new 用户-")));
+  const workspace = path.join(home,"project");
   const plans = [];
   const mock = await startMockProvider(()=>plans.shift());
   let app;
   try {
-    await mkdir(workspace);
-    await mkdir(config,{recursive:true,mode:0o700});
-    await writeFile(path.join(config,"broker.json"),"\uFEFF" + JSON.stringify({defaultRoute:"custom",
-      routes:{custom:{description:"Local reader",provider:"third_party",model:"test-worker",baseUrl:mock.origin+"/worker",
-        envKey:"WORKER_API_KEY",maxAccess:"read-only"}}}));
-    if (!win) await writeFile(path.join(config,"credentials.json"),JSON.stringify({WORKER_API_KEY:"mock-worker-value"}),{mode:0o600});
-    await writeFile(path.join(home,"config.toml"),[
-      'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
-      '[model_providers.controller]','name="controller"','base_url="'+mock.origin+'/controller"','wire_api="responses"',
-      '[projects.'+JSON.stringify(workspace)+']','trust_level="trusted"',
-    ].join("\n"));
-    execFileSync(process.execPath,[path.join(root,"packages/broker/scripts/install.mjs"),"--local",root],{
-      cwd:workspace, env, timeout:60000,
-    });
-    app = await controller(home,workspace,true);
+    app = await installFixture(home,workspace,mock);
     const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
     plans.push({name:"routes",args:{}});
     const [initial]=await app.turn(thread,"$broker status");
@@ -327,3 +333,109 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
     await rm(home,{recursive:true,force:true,maxRetries:8});
   }
 });
+
+// A fresh local install with a non-ephemeral CLI thread: terminal controller
+// request failures must cancel only this parent's workers, while a transient
+// SSE failure that retries successfully must preserve them.
+test("a fresh user's terminal parent failures cancel active and queued workers while a successful retry preserves them",
+  {timeout:120000}, async () => {
+    const home = await realpath(await mkdtemp(path.join(tmpdir(),"broker-stream-guard-")));
+    const workspace = path.join(home,"project");
+    let plan = [];
+    const mock = await startMockProvider(()=>plan.shift());
+    let app;
+    const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+    async function waitUntil(check, timeoutMs, description) {
+      const deadline = Date.now() + timeoutMs;
+      while (!check()) {
+        if (Date.now() >= deadline) throw new Error(description);
+        await wait(50);
+      }
+    }
+    const workerTraffic = tag => mock.responseRequests().filter(
+      r => r.path === "/worker/responses" && r.rawBody.includes(tag),
+    );
+    const controllerTraffic = tag => mock.responseRequests().filter(
+      r => r.path === "/controller/responses" && r.rawBody.includes(tag),
+    );
+    try {
+      app = await installFixture(home,workspace,mock);
+      const cases = [
+        ["request-failed","failed",[{failure:"failed"}],3],
+        ["sse-dropped","failed",[{failure:"disconnect"},{failure:"disconnect"}],4],
+        ["sse-retried","completed",[{failure:"disconnect",delayMs:1300}],4],
+      ];
+      const failed = [];
+      for (const [tag,expected,failures,expectedControllerRequests] of cases) {
+        const thread = (await app.rpc("thread/start",{
+          cwd:workspace,ephemeral:false,sandbox:"workspace-write",
+        })).thread.id;
+        plan = [
+          {name:"routes",args:{}},
+          {name:"spawn_agent",args:{cwd:workspace,tasks:[
+            {name:"active",task:`[[mock:thinking]] ${tag}-active`},
+            {name:"queued",task:`[[reply:${tag}-queued]]`},
+          ]}},
+          ...failures,
+        ];
+        const pending = app.turn(thread,`$broker-on Run ${tag} fixture`,undefined,expected)
+          .then(outcome=>({outcome}),error=>({error}));
+        const first = await mock.waitFor(
+          r => r.path === "/worker/responses" && r.rawBody.includes(tag+"-active"),
+          10000,`${tag} streaming worker`,
+        );
+        assert.equal(typeof first.finish,"function","the active worker must be streaming");
+        await waitUntil(()=>controllerTraffic(tag).length>=3,10000,`${tag} failing controller request`);
+        assert.ok(!first.closed,"the active worker must still be streaming when the controller request fails");
+        const settled = await pending;
+        if (settled.error) throw settled.error;
+        const {outcome} = settled;
+        const [routes,job] = outcome;
+        assert.equal(routes.enabled,true);
+        assert.equal(job.agents.length,2);
+        assert.ok(["starting","running"].includes(job.agents[0].status));
+        assert.equal(job.agents[1].status,"queued");
+
+        if (expected === "failed") {
+          failed.push([tag,expectedControllerRequests]);
+          const failedAt = Date.now();
+          await waitUntil(()=>first.closed===true,6000,
+            `${tag} worker stream did not close automatically within 6s of controller failure`);
+          assert.ok(Date.now()-failedAt<=6000);
+          await wait(500);
+          assert.equal(workerTraffic(tag).length,1,"the queued worker must never start after terminal failure");
+          const attempts = controllerTraffic(tag);
+          assert.equal(attempts.length,expectedControllerRequests,
+            "a terminal controller failure must not make another model call without user input");
+          assert.equal(attempts.filter(r=>r.failure==="failed").length,tag==="request-failed"?1:0);
+          assert.equal(attempts.filter(r=>r.failure==="disconnect").length,tag==="sse-dropped"?2:0);
+          continue;
+        }
+        const attempts = controllerTraffic(tag);
+        assert.equal(attempts.length,expectedControllerRequests,
+          "a transient SSE drop must retry once and complete");
+        assert.equal(attempts.filter(r=>r.failure==="disconnect").length,1);
+        await wait(1500);
+        assert.ok(!first.closed,"a successful retry and completed controller turn must not cancel the worker");
+        assert.equal(workerTraffic(tag).length,1,"the queued worker must wait until the active one finishes");
+        first.finish();
+        const second = await mock.waitFor(
+          r => r.path === "/worker/responses" && r.rawBody.includes(tag+"-queued"),
+          10000,`${tag} queued worker after manual finish`,
+        );
+        assert.ok(second);
+        await wait(250);
+        assert.equal(workerTraffic(tag).length,2,"the queued worker starts only after the fixture finishes");
+        assert.equal(controllerTraffic(tag).length,expectedControllerRequests,
+          "finishing workers must not call the controller model");
+      }
+      for (const [tag,expectedCount] of failed) {
+        assert.equal(workerTraffic(tag).length,1,`${tag} must stay cancelled`);
+        assert.equal(controllerTraffic(tag).length,expectedCount,`${tag} must not resume or call the model`);
+      }
+    } finally {
+      await app?.close();
+      await mock.close();
+      await rm(home,{recursive:true,force:true,maxRetries:8});
+    }
+  });

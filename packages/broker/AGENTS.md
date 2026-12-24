@@ -10,6 +10,7 @@
 - Keep `src/runtime-events.ts` conservative. Never terminate unverified terminals or unload busy threads.
 - Keep `src/progress.ts` aligned with `vendor/codex/` and the bundled `third-party/codex/` notices. Never copy raw commands, logs, diffs or reasoning into automatic progress.
 - Keep `src/parent.ts` on the private local Codex socket. Never start, resume or steer a controller. Reject stale turns, unsafe feature state or a server older than its activation marker.
+- Keep `src/turn-watch.ts` scoped to the dispatching thread and turn. Read status only. Never infer failure from transient retries, client UI state or an unavailable initial status source.
 - Keep `scripts/stage-ws.mjs` aligned with the pinned WebSocket package and its license.
 - Keep `src/wait-tasks.ts` optional and connection-scoped. A cancelled wait must never cancel a worker or consume mail.
 - Keep `src/history.ts` controller-scoped. Never persist prompts, grants, credentials or replayable queues. Status reads cannot launch workers or confirm delivery. Keep transport receipts in `src/jsonrpc.ts`.

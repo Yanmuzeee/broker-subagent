@@ -1,7 +1,8 @@
 import { BrokerError } from "#shared/coordination/errors";
 import { hash, marker, read, state, write } from "./control-state.js";
+import type { TurnWatch } from "./turn-watch.js";
 
-export type DispatchGuard = (() => void) & { interrupted?: () => boolean; generation?: string; turnId?: string };
+export type DispatchGuard = (() => void) & { interrupted?: () => boolean; generation?: string; turnId?: string; watch?: TurnWatch };
 
 export function resolveMode(thread: string, turn: string, effort: unknown) {
   const level = typeof effort === "string" ? effort.trim().toLowerCase() : "";
@@ -27,9 +28,10 @@ export function dispatchGuard(thread: string, mode: ReturnType<typeof resolveMod
     "Broker is off, effort is unknown, or the dispatch expired. Do not enable or retry automatically.");
   if (!mode.enabled || !mode.token) throw disabled();
   const file = marker(thread) + ".stop";
-  const interrupted = () => read(file) !== mode.stop;
-  return Object.assign(() => {
+  const interrupted = ():boolean => !!guard.watch?.stopped || read(file) !== mode.stop;
+  const guard: DispatchGuard = Object.assign(() => {
     const current = state(thread);
     if (!current?.active || current.token !== mode.token || interrupted()) throw disabled();
   }, { interrupted, generation:mode.token, turnId:mode.turnId });
+  return guard;
 }

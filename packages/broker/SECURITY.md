@@ -178,6 +178,19 @@ evidence. No credential or workspace grant is carried by this transport. A
 provider mismatch, older instance, unsupported API or failed check falls back
 to the MCP mailbox.
 
+## Parent failure status
+
+Status checks for a failed or interrupted parent turn are limited to the exact
+host-verified controller thread and turn ID. Broker prefers the current user's
+private local Codex control socket; where that is unavailable and supported,
+it reads only that turn's status by ID from Codex's
+`thread_history_1.sqlite` (`thread_turns`) in read-only mode. It does not read
+transcripts or message bodies, scan other conversations, or send host state to
+a provider.
+
+This check grants no additional filesystem or Codex permissions, adds no
+models or routes, and starts no network service.
+
 ## Interruption
 
 `interrupt_agent` stops the worker's local turn. The provider request already

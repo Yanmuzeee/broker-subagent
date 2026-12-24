@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { submit, stop, envelope } from "./fixtures/switch.mjs";
 import {
   access,
@@ -155,7 +156,8 @@ async function launchServer(options = {}) {
 
   const serverEnvironment = {
     ...process.env,
-    HOME: root, USERPROFILE: root,
+    HOME: root, USERPROFILE: root, CODEX_HOME: root,
+    ...(options.statusDb && {NODE_OPTIONS:"--disable-warning=ExperimentalWarning"}),
     MIXAGENTS_BROKER_CONFIG: configPath,
     MIXAGENTS_BROKER_CREDENTIALS_JSON: JSON.stringify({
       TEST_PROVIDER_KEY: "mcp-test-secret",
@@ -957,6 +959,54 @@ test("live host controls sibling access, even after a full-access call or a syml
     await run(other,meta,"read-only");
     assert.equal(app.client.elicitationRequests.length,0);
   } finally { await app.close(); }
+});
+
+test("parent failure fences queue promotion, pending sends and stale calls without stopping a sibling chat", async()=>{
+  const {DatabaseSync}=await import("node:sqlite");
+  const thread=randomUUID(), other=randomUUID(), turn=randomUUID();
+  const app=await launchServer({enabled:[],maxConcurrentAgents:2,statusDb:true});
+  const db=new DatabaseSync(path.join(app.root,"thread_history_1.sqlite"));
+  const rpc=async (id,tool,args={},which=turn)=>{
+    const meta=workspaceMeta(app.workspace,id,"workspace-write");
+    meta["x-codex-turn-metadata"].turn_id=which;
+    const result=await app.client.request("tools/call",{name:tool,arguments:args,_meta:meta});
+    if (result.isError) throw new Error(result.structuredContent.code);
+    return result.structuredContent;
+  };
+  try {
+    db.exec("CREATE TABLE thread_turns (thread_id TEXT,turn_id TEXT,status TEXT,PRIMARY KEY(thread_id,turn_id))");
+    const start=async(id,which)=>{
+      db.prepare("INSERT INTO thread_turns VALUES(?,?,'inProgress')").run(id,which);
+      await submit(app.root,id,"$broker-on",{turn_id:which});
+    };
+    await start(thread,turn);
+    await start(other,turn);
+    const cwd=app.workspace;
+    const sibling=await rpc(other,"spawn_agent",{cwd,task:"slow independent"});
+    const {agents}=await rpc(thread,"spawn_agent",{cwd,tasks:[
+      {task:"delayed finish",name:"running"},{task:"must not run",name:"waiting"},
+    ]});
+    assert.equal(agents[1].status,"queued");
+    const sent=await rpc(thread,"send",{agentId:agents[0].agentId,message:"never replay"});
+    assert.equal(sent.delivery,"queued");
+    db.prepare("UPDATE thread_turns SET status='failed' WHERE thread_id=?").run(thread);
+    // Release the slot immediately, before the periodic monitor normally ticks.
+    await writeFile(path.join(cwd,"allow-finish"),"");
+    const result=await rpc(thread,"wait_agent",{waitForAll:true,agentIds:agents.map(a=>a.agentId)});
+    assert.equal(result.agents[1].status,"interrupted");
+    assert.ok(["completed","interrupted"].includes(result.agents[0].status));
+    assert.equal(result.agents[0].pendingMessages,undefined);
+    assert.doesNotMatch(result.agents[0].output??"",/never replay/);
+    await assert.rejects(rpc(thread,"spawn_agent",{cwd,task:"stale"}),/broker_disabled/);
+    assert.equal((await rpc(other,"list_agents")).agents[0].status,"running");
+    await rpc(other,"interrupt_agent",{agentId:sibling.agentId});
+    const next=randomUUID();
+    await start(thread,next);
+    const resumed=await rpc(thread,"send",{agentId:agents[0].agentId,message:"explicit next"},next);
+    assert.equal(resumed.agentId,agents[0].agentId);
+    const done=await rpc(thread,"wait_agent",{agentIds:[resumed.agentId]},next);
+    assert.equal(done.agents[0].output,"result:explicit next");
+  } finally { db.close(); await app.close(); }
 });
 
 test("a controller stop cancels silent, queued and follow-up work in only its chat, without polling", () =>

@@ -7,6 +7,7 @@
       "startup_timeout_sec": 15,
       "tool_timeout_sec": 300,
       "env_vars": [
+        "CODEX_HOME",
         "MIXAGENTS_BROKER_CONFIG",
         "MIXAGENTS_BROKER_DATA_DIR",
         "MIXAGENTS_BROKER_CODEX_BIN",
