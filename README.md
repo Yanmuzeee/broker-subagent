@@ -20,9 +20,18 @@ codex plugin add broker-subagent@broker-subagent
 codex plugin add broker-hooks@broker-subagent
 ```
 
-在 Codex CLI 中打开 `/hooks`，审核并信任 Broker 的 3 条 hook 命令（`UserPromptSubmit`、`PostToolUse`、`Interrupt`）。未信任 `broker-hooks` 时，Broker 无法开启。每次升级 `broker-hooks` 后，请在包括 Linux、SSH 主机和 Windows 在内的所有系统上重新审核这 3 条命令。
+在 Codex CLI 的 `/hooks` 中审核 `broker-hooks` 的三条命令（`UserPromptSubmit`、`PostToolUse`、`Interrupt`），仅在用户明确同意后信任。插件安装不代表授权。未信任时无法开启 Broker，钩子包更新后需重新审核。
 
-**3. 配置只读 Responses 路由。** 在 Linux/SSH 主机上创建 `~/.config/mixagents/broker.json`，在原生 Windows 上创建 `%APPDATA%\MixAgents\broker.json`。将示例中的地址和模型名换成你的 Responses 兼容服务。请使用自定义的 provider 标识。
+**3. 为可信供应商配置分角色权限。** 新建路由时推荐显式设置 `"maxAccess": "inherit"`。由 Agent 代装时也使用这项设置，先说明完全权限的影响，尊重用户指定的限制，保留已有路由。
+
+| 子代理角色 | 省略任务 `access` 时的权限 |
+|---|---|
+| 探索 `explorer`、审查 `reviewer`、调研 `researcher` | 始终只读 |
+| 实现 `implementer`、测试 `tester`、调试 `debugger` | 跟随主会话对目标目录的实时权限，**包括完全权限** |
+
+只做调查时，可将整条路由限制为 `read-only`。省略 `maxAccess` 也会保持只读。使用 `inherit` 时，派发任务通常省略 `access`，需要收紧权限时再指定。无法验证主会话授权时不会获得写权限。
+
+在 Linux/SSH 主机上创建 `~/.config/mixagents/broker.json`，在原生 Windows 上创建 `%APPDATA%\MixAgents\broker.json`。将地址、模型名和自定义 provider 标识换成你的 Responses 兼容服务配置。
 
 ```json
 {
@@ -34,13 +43,13 @@ codex plugin add broker-hooks@broker-subagent
       "model": "worker-model",
       "baseUrl": "https://api.example.com/v1",
       "envKey": "WORKER_API_KEY",
-      "maxAccess": "read-only"
+      "maxAccess": "inherit"
     }
   }
 }
 ```
 
-Broker 使用标准 Responses wire API（`wire_api = "responses"`），`maxAccess` 将本路由上限设为只读。原生 Windows 的 worker 状态和历史默认位于 `%LOCALAPPDATA%\MixAgents\Broker`（可用 `MIXAGENTS_BROKER_DATA_DIR` 或 `dataDir` 覆盖）。更多配置见 [Broker 使用说明](packages/broker/README.zh-CN.md)（[English](packages/broker/README.md)）和 [配置示例](packages/broker/examples/broker.subagent.json)。
+Broker 使用标准 Responses 接口（`wire_api = "responses"`）。原生 Windows 的 worker 状态和历史默认位于 `%LOCALAPPDATA%\MixAgents\Broker`（可用 `MIXAGENTS_BROKER_DATA_DIR` 或 `dataDir` 覆盖）。更多配置见 [Broker 使用说明](packages/broker/README.zh-CN.md)（[English](packages/broker/README.md)）和 [配置示例](packages/broker/examples/broker.subagent.json)。
 
 **4. 私密保存 API key。** 不要把实际密钥写入 `broker.json` 或 URL。
 
@@ -69,7 +78,9 @@ try { codex } finally {
 
 在一个 PowerShell 窗口中设置的变量只对从该窗口启动的进程生效，不会传给其他终端，也不会传给已运行的 Codex Desktop。若使用 Codex Desktop，请在启动器或用户环境中设置 `MIXAGENTS_BROKER_CREDENTIALS_JSON`，修改后重启 Desktop。不要把密钥写入 `broker.json`、URL、命令行参数或 shell 历史。
 
-**5. 按对话开启。** 如果安装时 Codex 已打开，先重新连接以加载配置。试试发送 `$broker-on 请并行梳理这个项目的入口和测试结构`。 Broker 在每个对话中默认关闭，不会自行开启；无需修改全局 `AGENTS.md`。开启必须由用户显式发起，并由宿主记录：
+**5. 核验安装。** 等正在运行的任务结束后重连。在实际使用的桌面端、CLI 或 SSH 远端分别发送 `$broker status`。展开工具结果，核对默认路由的模型、`available: true` 和 `maxAccess: "inherit"`（或你指定的上限）。代装 Agent 应调用 `routes` 并报告这些值，无法核验的客户端要标明。状态检查不调用供应商，也不证明写入已成功。用户开启后，首次派发时查看返回的 `role` 和 `sandbox` 确认实际权限。
+
+**6. 按对话开启。** 试试发送 `$broker-on 请并行梳理这个项目的入口和测试结构`。Broker 在每个对话中默认关闭，无需修改全局 `AGENTS.md`。只有用户能显式开启。
 
 - `$broker-on`（完整写法：`$broker-subagent:broker-on`）：为当前对话开启 Broker，可在同一条消息中附带任务。
 - `$broker-status`（或单独发送 `$broker`；完整写法：`$broker-subagent:broker-status` / `$broker-subagent:broker`）：查询状态。
@@ -88,8 +99,6 @@ Windows 子代理使用独立的 Codex 目录，在受支持的系统上优先�
 - Windows 上的 `parentDelivery: "fallback"` 属于正常状态。主会话通过 `wait_agent` 和 `read_report` 收取报告。交互式审批要求客户端支持 MCP elicitation，无法询问时请求会被拒绝。
 - Windows 桌面端通过 SSH 连接 Linux 时，按远端 Linux 的配置运行，仍可使用原生主会话直投。
 
-想让子代理写代码时，可将 `maxAccess` 调成 `workspace-write` 并核对主会话权限。
-
 ## 更新、迁移与回滚
 
 Codex 在 App Server 启动时可以自动检查并更新 `stable` 快照。也可手动执行 `codex plugin marketplace upgrade broker-subagent` 刷新；没有定时更新，也不保证正在运行的会话即时切换。每次更新 `broker-hooks` 后，请在包括 Linux、SSH 主机和 Windows 在内的所有系统上重新审核 `/hooks`。
@@ -98,7 +107,7 @@ Codex 在 App Server 启动时可以自动检查并更新 `stable` 快照。也�
 
 ## 安全与数据
 
-worker 会把任务、提供的上下文及其读取的文件发送到所配置的供应商，计费由该供应商决定。本快速开始使用只读路由；权限、凭据处理、脱敏、hooks 和直投说明见 [Broker 安全说明](packages/broker/SECURITY.md)。
+即使只读，子代理也会把任务、提供的上下文及其读取的文件发送到所配置的供应商，计费由该供应商决定。权限、凭据处理、脱敏、钩子和直投说明见 [Broker 安全说明](packages/broker/SECURITY.md)。
 
 ## 归属与许可
 

@@ -77,6 +77,19 @@ test("release metadata exposes two independently versioned Broker plugins with a
   assert.match(await readFile(path.join(notices, "NOTICE"), "utf8"), /github.com\/openai\/codex\/tree\/[a-f0-9]{40}/);
 });
 
+test("all quickstarts and shipped examples opt in to role-based access explicitly", async () => {
+  const { parseConfig } = await import("../plugin/broker-subagent/dist/config.js");
+  for (const rel of ["README.md", "README.en.md", "packages/broker/README.md", "packages/broker/README.zh-CN.md",
+    "packages/broker/examples/broker.example.json", "packages/broker/examples/broker.subagent.json"]) {
+    const file = path.join(repositoryRoot, rel);
+    const text = await readFile(file, "utf8");
+    const json = rel.endsWith(".json") ? text : text.match(/```json\s+([\s\S]*?)\s*```/u)?.[1];
+    assert.ok(json, rel);
+    const config = parseConfig(JSON.parse(json), file);
+    assert.equal(config.routes.find(r => r.id === config.defaultRoute)?.maxAccess, "inherit", rel);
+  }
+});
+
 test("the reported release name matches the npm artifact stem", async () => {
   const {BROKER_RELEASE} = await import("../plugin/broker-subagent/dist/version.js");
   const release = await readJson(

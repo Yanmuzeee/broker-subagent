@@ -2,12 +2,12 @@
   "defaultRoute": "worker",
   "routes": {
     "worker": {
-      "description": "Read-only worker for exploration and review",
+      "description": "Default worker model",
       "provider": "worker_provider",
       "model": "worker-model",
       "baseUrl": "https://api.example.com/v1",
       "envKey": "WORKER_API_KEY",
-      "maxAccess": "read-only"
+      "maxAccess": "inherit"
     }
   }
 }

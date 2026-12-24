@@ -24,6 +24,7 @@ mkdirSync(market,{recursive:true});
 writeFileSync(join(out,".broker-build"),version+"\n");
 for (const f of [catalog,".github/CONTRIBUTING.md","LICENSE","README.md","README.en.md","SECURITY.md","docs/release.md","docs/integrations.md",
     "packages/broker/SECURITY.md","packages/broker/README.md","packages/broker/README.zh-CN.md",
+    "prompts/install-with-codex.md","packages/broker/examples/broker.example.json",
     "packages/broker/docs/design.md","packages/broker/examples/codex-delegation.md","packages/broker/examples/broker.subagent.json"]) {
   cpSync(join(root,f),join(market,f));
 }

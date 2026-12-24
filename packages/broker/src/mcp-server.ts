@@ -95,7 +95,7 @@ const TOOLS: ToolDefinition[] = [
     name: "routes",
     title: "Check Broker status and routes",
     description:
-      "Check per-chat enabled and blockedBy using live host effort. Confirms a user-requested opt-in only outside Ultra. No provider call.",
+      "Check per-chat enabled and blockedBy using live host effort. Confirms a user-requested opt-in only outside Ultra. For setup, verify the default model, available and maxAccess. Check effective sandbox on dispatch. No provider call.",
     inputSchema: NO_ARGUMENTS,
     annotations: {
       readOnlyHint: true,
@@ -127,7 +127,7 @@ const TOOLS: ToolDefinition[] = [
             required: ["task"],
             additionalProperties: false,
           },
-          description: "Run assignments concurrently. Put access and effort on each item. Omit top-level task, access and reasoningEffort.",
+          description: "Run assignments concurrently. Omit access on inherit routes unless narrowing permissions. Put optional overrides on individual items. Omit top-level task, access and reasoningEffort.",
         },
         cwd: {
           type: "string",

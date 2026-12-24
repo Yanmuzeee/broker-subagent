@@ -11,7 +11,7 @@ broker-subagent（Broker）让 Codex 对话保持当前供应商，同时把子�
 `broker-subagent` marketplace 提供两个插件：
 
 - **`broker-subagent@broker-subagent`**（核心）：包含 MCP server，以及 `$broker`、`$broker-on`、`$broker-off`、`$broker-status` 四个 Skill。
-- **`broker-hooks@broker-subagent`**（独立版本，含 3 个自包含的 hook 命令）：`UserPromptSubmit` 处理用户显式发出的每个对话的 on/off/status 开关并记录 opt-in；`PostToolUse` 在 `spawn_agent`、`send` 或 `wait_agent` 后发出异步提醒；`Interrupt` 在手动停止当前主会话回合时中断本对话的 worker，并取消排队任务和追问。请在 `/hooks` 中审核并信任这三条命令。
+- **`broker-hooks@broker-subagent`**（独立版本，含 3 个自包含的 hook 命令）：`UserPromptSubmit` 处理用户显式发出的每个对话的 on/off/status 开关并记录 opt-in；`PostToolUse` 在 `spawn_agent`、`send` 或 `wait_agent` 后发出异步提醒；`Interrupt` 在手动停止当前主会话回合时中断本对话的 worker，并取消排队任务和追问。请在 `/hooks` 中审核这三条命令，仅在用户明确授权后信任。`broker-hooks` 更新后需重新审核。
 
 只有 `UserPromptSubmit` hook 会记录 opt-in；缺少或未信任 `broker-hooks` 时，开启请求无法生效。如果禁用 `PostToolUse`，仍可通过 `wait_agent` 和 `read_report` 获取待处理消息。显式开启后仍保持关闭时，请确认 `broker-hooks@broker-subagent` 已安装并受信任。
 
@@ -20,6 +20,8 @@ broker-subagent（Broker）让 Codex 对话保持当前供应商，同时把子�
 ## 快速开始
 
 Broker 默认从 `~/.config/mixagents/broker.json`（Linux/macOS，或 `$XDG_CONFIG_HOME/mixagents/broker.json`）、`%APPDATA%\MixAgents\broker.json`（Windows）或 `MIXAGENTS_BROKER_CONFIG` 指定的路径读取配置。路由 ID、供应商 ID 和模型名由你自行选择；`examples/broker.subagent.json` 中的 `gpt-subagent` 仅作示例。
+
+为可信供应商新建路由时，建议显式设置 `"maxAccess": "inherit"`。子代理可继承完全权限。即使只读，也能向供应商发送文件内容。省略 `maxAccess` 默认为 `read-only`，升级会保留现有设置。
 
 ```json
 {
@@ -37,7 +39,7 @@ Broker 默认从 `~/.config/mixagents/broker.json`（Linux/macOS，或 `$XDG_CON
       "maxOutputTokens": 32000,
       "useWorkerCatalog": true,
       "reasoningEffort": "high",
-      "maxAccess": "workspace-write"
+      "maxAccess": "inherit"
     }
   }
 }
@@ -54,6 +56,8 @@ route 必填字段为 `description`、`provider`、`model`、`baseUrl`；`baseUr
 
 顶层可选的 `workspaceRoots` 和 `dataDir` 用于补充工作区根目录和状态目录；`codexBin` 指定 Codex 可执行文件。设置 `defaultRoute` 后，`spawn_agent` 可以省略 `route`；否则必须传入已配置的路由 ID。
 
+配置完成后，请在每个实际运行 Codex 的主机（包括远程 SSH 主机）上运行 `$broker status`，核对所选 route 的模型、`available: true` 和 `maxAccess`。状态检查只核验配置，不调用供应商。用户开启后，请查看首次派发返回的 `role` 和 `sandbox` 确认实际权限。
+
 ### 凭据与私有配置
 
 route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指定 API key 的环境变量名；`envHttpHeaders` 将 HTTP header 名映射到环境变量名。内联 key/header（`apiKey`、`api_key`、`token`、`bearerToken`、`authorization`、`httpHeaders`、`headers`）以及 `baseUrl` 中的凭据都会被拒绝。
@@ -66,7 +70,7 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 
 在 Linux/macOS 上，仅在使用默认用户配置 `~/.config/mixagents/broker.json`（未指定其他配置路径，也未覆盖 `XDG_CONFIG_HOME`）时，Broker 还会读取同目录私有的 `~/.config/mixagents/credentials.json`。该文件必须是当前用户所有、权限为 `0600` 的普通文件（不允许组/其他用户权限，拒绝符号链接）。`MIXAGENTS_BROKER_CREDENTIALS_JSON` 优先于该文件，且使用其他配置路径时必须通过环境变量提供。Windows 不会自动读取 `credentials.json`，请使用 `MIXAGENTS_BROKER_CREDENTIALS_JSON`。已存在的非空环境变量不会被覆盖。
 
-`routes` 会报告每条路由的 `available` 与 `missingEnvironment`，不会联系供应商。缺少被引用的变量时派发直接失败；Broker 不会改用其他 route、provider 或 model。
+`routes` 会报告每条路由的 `available`、`missingEnvironment` 与 `maxAccess`，不会联系供应商。缺少被引用的变量时派发直接失败；Broker 不会改用其他 route、provider 或 model。
 
 环境变量：
 
@@ -78,8 +82,8 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 ### Windows（原生）
 
 - 子代理优先使用 MXC。若 Codex 无法在沙箱中执行命令，普通文件读取也可能需要审批。详见[安全说明](SECURITY.md)。
-- 若工作区写入请求只获得只读权限，Broker 会在推理前停止派发。只需调查时，可指定 `access: "read-only"`。
-- 安装和 PowerShell 凭据输入示例见[首页](../../README.md)。请在实际运行 Codex 的系统上配置。Windows 桌面端连接 Linux SSH 主机时使用远端配置。
+- 若工作区写入请求只获得只读权限，Broker 会在推理前停止派发。只需调查时，可使用只读角色或显式 `access: "read-only"`。
+- 安装和 PowerShell 凭据输入示例见[首页](../../README.md)。请在实际运行 Codex 的系统上配置并核验。Windows 桌面端连接 Linux SSH 主机时使用远端配置。
 - 原生 Windows 的对话开关和通知保存在 `%USERPROFILE%\.local\state\mixagents-broker` 下，独立于 worker 的 `dataDir`。
 - `$broker status` 显示缺少凭据时，请检查启动 Codex 的进程环境。已运行的桌面应用不会继承另一个终端中新设置的变量。
 - Windows 通过 `wait_agent` 和 `read_report` 收取报告。交互式审批需要宿主支持 MCP elicitation，无法询问时请求会被拒绝。
@@ -122,12 +126,14 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
   "scope": "parser-fix",
   "context": "Keep the public API compatible; preserve empty trailing fields.",
   "tasks": [
-    {"name": "api", "task": "Parse each field once and preserve empty trailing fields.", "access": "workspace-write", "owns": ["src/parser.ts"]},
-    {"name": "tests", "task": "Exercise the new parser and edge cases.", "dependsOn": ["api"], "access": "workspace-write", "owns": ["test/parser.test.ts"]},
-    {"name": "review", "task": "Check independent input validation.", "role": "reviewer", "access": "read-only"}
+    {"name": "api", "task": "Parse each field once and preserve empty trailing fields.", "owns": ["src/parser.ts"]},
+    {"name": "tests", "task": "Exercise the new parser and edge cases.", "dependsOn": ["api"], "owns": ["test/parser.test.ts"]},
+    {"name": "review", "task": "Check independent input validation.", "role": "reviewer"}
   ]
 }
 ```
+
+示例使用 `inherit` 路由，省略任务 `access`，由角色和主会话决定权限。固定上限的路由省略 `access` 时默认为只读。
 
 结果按输入顺序返回。同批中未知或循环的 `dependsOn` 会校验失败；失败或被取消的前置任务会阻止下游执行。`owns` 必须是规范的工作区相对路径（不允许通配符、`..` 或空路径段）；并行写入者应使用互不重叠的路径。`reuse: false` 强制使用新线程；否则在名称、scope、角色、工作区和运行标识匹配时，可复用已完成或已中断的合格 worker，并重新校验当前权限。
 
@@ -177,7 +183,7 @@ MCP server 提供 8 个工具：
 
 ## 权限、模式与工作区
 
-route 设定访问上限；任务只能收紧。
+route 设定访问上限；任务只能收紧。省略 route `maxAccess` 仍为 `read-only`。
 
 | route `maxAccess` | 省略任务 `access` | 显式任务 `access` |
 | --- | --- | --- |
@@ -191,13 +197,13 @@ route 设定访问上限；任务只能收紧。
 
 - **询问：** 使用原生用户审批（`approvalPolicy: "on-request"`、`approvalsReviewer: "user"`）。需要审批的命令和文件改动会在 `wait_agent` 期间通过 MCP elicitation 展示。
 - **自动审查（“替我审批”）：** 在 worker 的 route、模型和目录上运行 Codex 原生自动审查（`approvalsReviewer: "auto_review"`）。审查器通过 worker 的供应商获取上下文，并可批准在沙箱外执行操作；Broker 不会把主会话的 ChatGPT 登录传给审查器。
-- **完全权限：** 主会话内置的禁用配置档（`danger-full-access`、`approvalPolicy: "never"`）。需要 `maxAccess: "inherit"` 和匹配的实时主会话授权；任务 `access` 仍可收紧到 `read-only` 或 `workspace-write`。Broker 绝不会从任务参数推断完全权限。
+- **完全权限：** 主会话内置的禁用配置档（`danger-full-access`、`approvalPolicy: "never"`）。需要 `maxAccess: "inherit"` 和匹配的实时主会话授权；请仅用于受信任的供应商和工作区。任务 `access` 仍可收紧到 `read-only` 或 `workspace-write`；Broker 绝不会从任务参数推断完全权限。
 
 继承路由在没有有效主会话权限信息时回退为只读沙箱加原生自动审查。固定上限的路由在没有主会话信息时保持配置上限并采用人工审批。不支持的主会话配置、自定义拒绝规则或互相矛盾的权限信息会收紧访问或拒绝派发。
 
 Broker 在启动 worker 和发起新一轮追问时读取主会话权限。运行中的回合保留原模式；切换权限前需等待该回合结束或先中断。权限变化会取消待启动任务。
 
-worker 角色：`explorer`、`implementer`、`reviewer`、`tester`、`debugger`、`researcher`。其中 `explorer`、`reviewer`、`researcher` 为只读角色，不能声明 `owns` 或 `access: "workspace-write"`。省略 `role` 时会根据名称和任务自动选择。任务可覆盖的思考强度为 `low`、`medium`、`high`、`xhigh`、`max`；route 可设置默认值。主会话选择 Ultra 时始终停用 Broker。
+worker 角色：`explorer`、`implementer`、`reviewer`、`tester`、`debugger`、`researcher`。其中 `explorer`、`reviewer`、`researcher` 始终只读，不能声明 `owns` 或 `access: "workspace-write"`。在 `inherit` route 上省略任务 `access` 时，`implementer`、`tester`、`debugger` 跟随主会话在 `cwd` 上的实时权限；在固定上限的 route 上，省略 `access` 仍为 `read-only`。省略 `role` 时会根据名称和任务自动选择。任务可覆盖的思考强度为 `low`、`medium`、`high`、`xhigh`、`max`；route 可设置默认值。主会话选择 Ultra 时始终停用 Broker。
 
 工作区规则：
 

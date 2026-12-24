@@ -16,7 +16,7 @@
 - Keep `src/history.ts` controller-scoped. Never persist prompts, grants, credentials or replayable queues. Status reads cannot launch workers or confirm delivery. Keep transport receipts in `src/jsonrpc.ts`.
 - Keep `src/interrupt.ts`, `src/notify.ts`, `src/signals.ts` and `plugin/broker-hooks/hooks/hooks.json` aligned. Keep user-facing control wording explicit and fixed. Never echo submitted text into hook context.
 - Keep worker guidance in `src/app-server.ts` consistent on start and resume. Restrict `team_message` to the active assignment. Never let peer messages launch a turn or confer authority.
-- Keep route validation in `src/config.ts` and types in `src/types.ts` aligned with `examples/broker.subagent.json`.
+- Keep `src/config.ts` and `src/types.ts` aligned with both `examples/broker.*.json` routes. Preserve role limits and the read-only fallback in `test/role-install.test.mjs`.
 - Keep `src/image-relay.ts` private to worker processes. Never persist a relay binding or forward its capability.
 - Package the shared image protocol through `tsconfig.shared.json`; see `../shared/AGENTS.md`.
 - Preserve route caps. Derive cross-workspace access only from live Codex permissions on canonical paths, never from task arguments or a connection-wide grant.

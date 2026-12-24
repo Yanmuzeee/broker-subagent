@@ -23,7 +23,9 @@ The `broker-subagent` marketplace publishes two plugins:
   controls and records opt-in; `PostToolUse` emits an asynchronous reminder
   after `spawn_agent`, `send` or `wait_agent`; `Interrupt` interrupts this
   chat's workers and cancels pending jobs and follow-ups when the active
-  controller turn is stopped. Review and trust these commands in `/hooks`.
+  controller turn is stopped. Review the three commands in `/hooks` and trust
+  only those three Broker hooks after explicit user authorization. Review again
+  after `broker-hooks` updates.
 
 Only the `UserPromptSubmit` hook records opt-in; if `broker-hooks` is missing
 or untrusted, an on request cannot enable Broker. If `PostToolUse` is disabled,
@@ -44,6 +46,11 @@ Linux/macOS (or `$XDG_CONFIG_HOME/mixagents/broker.json`),
 `MIXAGENTS_BROKER_CONFIG`. Route IDs, provider IDs and model names are yours to
 choose; `gpt-subagent` in `examples/broker.subagent.json` is only an example.
 
+For new routes to trusted providers, set `"maxAccess": "inherit"`. Workers
+can inherit Full Access. Even read-only workers can send file contents to
+the provider. Omitting `maxAccess` defaults to `read-only`. Updates preserve
+existing settings.
+
 ```json
 {
   "defaultRoute": "worker",
@@ -60,7 +67,7 @@ choose; `gpt-subagent` in `examples/broker.subagent.json` is only an example.
       "maxOutputTokens": 32000,
       "useWorkerCatalog": true,
       "reasoningEffort": "high",
-      "maxAccess": "workspace-write"
+      "maxAccess": "inherit"
     }
   }
 }
@@ -84,6 +91,12 @@ Optional route fields:
 Top-level `workspaceRoots` and `dataDir` are optional; `codexBin` selects a
 specific Codex executable. If `defaultRoute` is set, `spawn_agent` may omit
 `route`; otherwise pass a configured route ID.
+
+After setup, run `$broker status` in each actual Codex host (including remote
+SSH hosts) and verify the selected route's model, `available: true` and
+`maxAccess`. This verifies configuration without calling the provider.
+After opt-in, inspect the first dispatch's `role` and
+`sandbox` for effective permissions.
 
 ### Credentials and private configuration
 
@@ -109,9 +122,9 @@ for alternate config paths. Windows does not load `credentials.json`
 automatically; use `MIXAGENTS_BROKER_CREDENTIALS_JSON`. Existing non-empty
 environment values are not overwritten.
 
-`routes` reports each route's `available` flag and `missingEnvironment` list
-without contacting the provider. Dispatch fails if a referenced variable is
-missing; Broker never substitutes another route, provider or model.
+`routes` reports each route's `available` flag, `missingEnvironment` list and
+`maxAccess` without contacting the provider. Dispatch fails if a referenced
+variable is missing; Broker never substitutes another route, provider or model.
 
 Environment variables:
 
@@ -128,8 +141,8 @@ Environment variables:
 ### Windows (native)
 
 - Workers prefer MXC where supported. Even a read may prompt if Codex cannot run commands in its sandbox. See [security notes](SECURITY.md).
-- If Windows returns a read-only sandbox for a workspace-write request, Broker stops before inference. Request `access: "read-only"` for investigation.
-- See the [quickstart](../../README.en.md) for installation and the PowerShell credential prompt. When connecting from Windows to Linux over SSH, configure the Linux host.
+- If Windows returns a read-only sandbox for a workspace-write request, Broker stops before inference. Use a read-only role or explicit `access: "read-only"` for investigation.
+- See the [quickstart](../../README.en.md) for installation and the PowerShell credential prompt. When connecting from Windows to Linux over SSH, configure and verify the Linux host.
 - Conversation controls and notifications use `%USERPROFILE%\.local\state\mixagents-broker` independently of the worker `dataDir`.
 - If `$broker status` reports missing credentials, check the environment of the process that started Codex. A running desktop app cannot inherit changes made in another terminal.
 - Collect reports via `wait_agent` and `read_report`. Interactive approvals require a host with MCP elicitation. A request that cannot be presented is declined.
@@ -209,12 +222,15 @@ Assignment fields are `name`, `role`, `access`, `reasoningEffort`, `owns`,
   "scope": "parser-fix",
   "context": "Keep the public API compatible; preserve empty trailing fields.",
   "tasks": [
-    {"name": "api", "task": "Parse each field once and preserve empty trailing fields.", "access": "workspace-write", "owns": ["src/parser.ts"]},
-    {"name": "tests", "task": "Exercise the new parser and edge cases.", "dependsOn": ["api"], "access": "workspace-write", "owns": ["test/parser.test.ts"]},
-    {"name": "review", "task": "Check independent input validation.", "role": "reviewer", "access": "read-only"}
+    {"name": "api", "task": "Parse each field once and preserve empty trailing fields.", "owns": ["src/parser.ts"]},
+    {"name": "tests", "task": "Exercise the new parser and edge cases.", "dependsOn": ["api"], "owns": ["test/parser.test.ts"]},
+    {"name": "review", "task": "Check independent input validation.", "role": "reviewer"}
   ]
 }
 ```
+
+This example uses an inheriting route. Omit task `access` unless narrowing
+permissions. On fixed routes, omitted `access` remains `read-only`.
 
 Results follow input order. Unknown or cyclic `dependsOn` names in this batch
 fail validation; failed or cancelled prerequisites stop dependents. `owns` takes
@@ -314,7 +330,8 @@ start another turn after any terminal state. Snapshots add `stage`,
 
 ## Permissions, profiles and workspaces
 
-A route sets an access cap; a task can only narrow it.
+A route sets an access cap; a task can only narrow it. Omitting route
+`maxAccess` still defaults to `read-only`.
 
 | Route `maxAccess` | Omitted task `access` | Explicit task `access` |
 | --- | --- | --- |
@@ -337,9 +354,10 @@ Host and approval profiles:
   Broker.
 - **Full Access:** the host's built-in disabled permission profile
   (`danger-full-access`, `approvalPolicy: "never"`). It requires
-  `maxAccess: "inherit"` plus a matching live host grant; task `access` can
-  still narrow to `read-only` or `workspace-write`. Broker never infers Full
-  Access from task arguments.
+  `maxAccess: "inherit"` plus a matching live host grant; use it only with
+  trusted providers and workspaces. Task `access` can still narrow to
+  `read-only` or `workspace-write`; Broker never infers Full Access from task
+  arguments.
 
 An inheriting route without valid host metadata falls back to a read-only
 sandbox with native auto-review. Fixed routes keep their configured cap and
@@ -353,11 +371,13 @@ before continuing under a different permission mode. Changing permissions
 cancels pending assignments.
 
 Worker roles: `explorer`, `implementer`, `reviewer`, `tester`, `debugger` and
-`researcher`. `explorer`, `reviewer` and `researcher` are read-only and cannot
-declare `owns` or `access: "workspace-write"`. Omit `role` for automatic
-selection from the name and task. Worker reasoning-effort overrides accept
-`low`, `medium`, `high`, `xhigh` and `max`; a route may set a default. Host
-Ultra always suspends Broker.
+`researcher`. `explorer`, `reviewer` and `researcher` are always read-only and
+cannot declare `owns` or `access: "workspace-write"`. On an inheriting route,
+`implementer`, `tester` and `debugger` follow the live host permission for
+`cwd` when task `access` is omitted; on fixed routes, omitted `access` remains
+`read-only`. Omit `role` for automatic selection from the name and task. Worker
+reasoning-effort overrides accept `low`, `medium`, `high`, `xhigh` and `max`; a
+route may set a default. Host Ultra always suspends Broker.
 
 Workspace rules:
 

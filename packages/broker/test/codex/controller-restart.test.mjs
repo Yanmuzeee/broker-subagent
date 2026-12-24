@@ -282,9 +282,10 @@ async function installFixture(home,workspace,mock) {
   const root = fileURLToPath(new URL("../../../../",import.meta.url));
   await mkdir(workspace);
   await mkdir(config,{recursive:true,mode:0o700});
-  await writeFile(path.join(config,"broker.json"),"\uFEFF" + JSON.stringify({maxConcurrentAgents:1,defaultRoute:"custom",
-    routes:{custom:{description:"Local reader",provider:"third_party",model:"test-worker",baseUrl:mock.origin+"/worker",
-      envKey:"WORKER_API_KEY",maxAccess:"read-only"}}}));
+  const example = JSON.parse(await readFile(path.join(root,"packages/broker/examples/broker.example.json"),"utf8"));
+  const route = example.routes[example.defaultRoute];
+  Object.assign(route,{provider:"third_party",model:"test-worker",baseUrl:mock.origin+"/worker"});
+  await writeFile(path.join(config,"broker.json"),"\uFEFF" + JSON.stringify({...example,maxConcurrentAgents:1}));
   if (!win) await writeFile(path.join(config,"credentials.json"),JSON.stringify({WORKER_API_KEY:"mock-worker-value"}),{mode:0o600});
   await writeFile(path.join(home,"config.toml"),[
     'model="gpt-5.4"','model_provider="controller"','check_for_update_on_startup=false',
@@ -309,13 +310,18 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
     plans.push({name:"routes",args:{}});
     const [initial]=await app.turn(thread,"$broker status");
     assert.equal(initial.enabled,false);
-    assert.ok(initial.routes.find(r=>r.id==="custom")?.available, JSON.stringify(initial));
+    const route=initial.routes.find(r=>r.default);
+    assert.equal(route?.model,"test-worker");
+    assert.equal(route.available,true);
+    assert.equal(route.maxAccess,"inherit");
+    assert.equal(mock.responseRequests().filter(r=>r.path==="/worker/responses").length,0);
     if (win) assert.equal(initial.parentDelivery,"fallback");
-    plans.push({name:"routes",args:{}},{name:"spawn_agent",args:{cwd:workspace,task:"[[reply:independent]]",name:"reader"}},
+    plans.push({name:"routes",args:{}},{name:"spawn_agent",args:{cwd:workspace,task:"[[reply:independent]]",name:"reader",role:"explorer"}},
       {name:"wait_agent",args:{waitForAll:true}});
     const [enabled,worker,waited]=await app.turn(thread,"$broker-subagent:broker-on Inspect the workspace");
     assert.equal(enabled.enabled,true, JSON.stringify(enabled));
     assert.equal(worker.model,"test-worker");
+    assert.equal(worker.role,"explorer");
     assert.equal(worker.sandbox,"read-only");
     assert.equal(waited.agents[0].status,"completed");
     const delivery = [...(worker.updates ?? []),...(waited.updates ?? [])]
@@ -324,9 +330,21 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
     const requests=mock.responseRequests().filter(r=>r.path==="/worker/responses");
     assert.equal(requests.length,1);
     assert.equal(requests[0].authorization,"Bearer mock-worker-value");
+    // Windows runners without a usable write sandbox are covered by the
+    // fail-closed test in real-codex.test.mjs.
+    if (!win) {
+      plans.push({name:"spawn_agent",args:{cwd:workspace,task:"[[reply:implementation]]",name:"writer",role:"implementer"}},
+        {name:"wait_agent",args:{waitForAll:true}});
+      const [writer,done]=await app.turn(thread,"Implement the change");
+      assert.equal(writer.role,"implementer");
+      assert.equal(writer.sandbox,"workspace-write");
+      assert.ok(done.agents.some(a=>a.agentId===writer.agentId && a.status==="completed"));
+      assert.deepEqual(mock.responseRequests().filter(r=>r.path==="/worker/responses").map(r=>r.turn.sandbox_mode),
+        ["read-only","workspace-write"]);
+    }
     plans.push({name:"routes",args:{}});
     assert.equal((await app.turn(thread,"$broker-off"))[0].enabled,false);
-    assert.equal(mock.responseRequests().filter(r=>r.path==="/worker/responses").length,1);
+    assert.equal(mock.responseRequests().filter(r=>r.path==="/worker/responses").length,win ? 1 : 2);
   } finally {
     await app?.close();
     await mock.close();
@@ -373,8 +391,8 @@ test("a fresh user's terminal parent failures cancel active and queued workers w
         plan = [
           {name:"routes",args:{}},
           {name:"spawn_agent",args:{cwd:workspace,tasks:[
-            {name:"active",task:`[[mock:thinking]] ${tag}-active`},
-            {name:"queued",task:`[[reply:${tag}-queued]]`},
+            {name:"active",role:"explorer",task:`[[mock:thinking]] ${tag}-active`},
+            {name:"queued",role:"reviewer",task:`[[reply:${tag}-queued]]`},
           ]}},
           ...failures,
         ];

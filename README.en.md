@@ -39,11 +39,25 @@ codex plugin add broker-hooks@broker-subagent
 ```
 
 Open `/hooks` in Codex, review the three Broker hook commands
-(`UserPromptSubmit`, `PostToolUse`, `Interrupt`), and trust them. Without trusted `broker-hooks`,
+(`UserPromptSubmit`, `PostToolUse`, `Interrupt`), and trust them only with explicit user approval. Without trusted `broker-hooks`,
 Broker cannot be enabled. Re-review the three hook commands in `/hooks` whenever
 `broker-hooks` is updated, on every OS including Linux, SSH hosts, and Windows.
 
-**3. Configure a read-only Responses route.** Create
+**3. Set up role-based permissions for a trusted provider.** For a new route,
+explicitly set `"maxAccess": "inherit"`. Agents helping with setup should
+explain the Full Access implications first, respect any limits the user
+chooses, and preserve existing routes.
+
+| Worker roles | Permissions when task `access` is omitted |
+|---|---|
+| `explorer`, `reviewer`, `researcher` | Always read-only |
+| `implementer`, `tester`, `debugger` | Follow the controller's live permissions for the target directory, **including Full Access** |
+
+For investigation alone, set `maxAccess` to `read-only`. Omitting the field also
+keeps the route read-only. On an inheriting route, omit task `access` unless
+narrowing permissions. Unverified host permissions cannot grant writes.
+
+Create
 `~/.config/mixagents/broker.json` on Linux/SSH hosts or
 `%APPDATA%\MixAgents\broker.json` on native Windows; replace the placeholder
 endpoint, provider, and model with your Responses-compatible service:
@@ -58,14 +72,14 @@ endpoint, provider, and model with your Responses-compatible service:
       "model": "worker-model",
       "baseUrl": "https://api.example.com/v1",
       "envKey": "WORKER_API_KEY",
-      "maxAccess": "read-only"
+      "maxAccess": "inherit"
     }
   }
 }
 ```
 
-Broker uses the standard Responses wire API (`wire_api = "responses"`); `maxAccess` caps this route
-at read-only. On native Windows, worker state and history default to
+Broker uses the standard Responses wire API (`wire_api = "responses"`).
+On native Windows, worker state and history default to
 `%LOCALAPPDATA%\MixAgents\Broker` (`MIXAGENTS_BROKER_DATA_DIR` or `dataDir`
 overrides it). Advanced settings: [Broker guide](packages/broker/README.md)
 ([Chinese](packages/broker/README.zh-CN.md)) and
@@ -111,7 +125,15 @@ Codex Desktop. For Codex Desktop, set `MIXAGENTS_BROKER_CREDENTIALS_JSON` in its
 launcher/user environment and restart Desktop after changing it. Never put
 tokens in `broker.json`, URLs, command arguments, or shell history.
 
-**5. Opt in per conversation.** Broker is off by default and never enables itself; no global
+**5. Verify the installation.** Reconnect after ongoing work finishes. Run
+`$broker status` in each client you use (Desktop, CLI or remote SSH). Expand the
+tool result and verify the default route's model, `available: true` and
+`maxAccess: "inherit"` or the chosen limit. An installing agent should call
+`routes`, report these values and flag any unverified clients. This check makes
+no provider call and cannot prove a write succeeded. After user opt-in, check
+the first dispatch's `role` and `sandbox` for effective permissions.
+
+**6. Opt in per conversation.** Broker is off by default and never enables itself; no global
 `AGENTS.md` edit is required. Opt-in is recorded on the host only from explicit user controls:
 
 - `$broker-on` (qualified: `$broker-subagent:broker-on`) enables Broker for this conversation; you can include a task in the same message.
@@ -145,8 +167,8 @@ For legacy same-name installations only, from a source checkout run
 
 ## Security and data
 
-Workers send the assignment, supplied context, and files they read to the configured provider,
-which bills usage separately. This quickstart uses a read-only route; see [Broker security
+Even read-only workers send the assignment, supplied context, and files they read to the configured provider,
+which bills usage separately. See [Broker security
 notes](packages/broker/SECURITY.md) for permissions, credential handling, redaction, hooks, and
 direct delivery.
 

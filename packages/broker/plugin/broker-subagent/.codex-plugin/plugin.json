@@ -1,6 +1,6 @@
 {
   "name": "broker-subagent",
-  "version": "broker-subagent-0.2.24",
+  "version": "broker-subagent-0.2.25",
   "description": "Keep the current Codex model in charge and delegate to your configured worker provider.",
   "author": {
     "name": "Yanmuzeee",
