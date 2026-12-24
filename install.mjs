@@ -164,7 +164,7 @@ function main() {
   if (args.update) {
     if (args.migrate || args.ref || args.local) throw Error("Run --update separately.");
     check(codex(["marketplace","upgrade",name]));
-    console.log("Marketplace checked. Verify the loaded release with $broker status.");
+    console.log("Marketplace checked. Verify the loaded version and existing route's maxAccess with $broker status.");
     return;
   }
   if ((args.local && args.ref) || (!args.local && ref !== "stable" && !/^dist-v\d+\.\d+\.\d+$/.test(ref))) {
@@ -193,7 +193,9 @@ function main() {
     throw error;
   }
   if (args.migrate) retireAliases();
-  console.log("Review broker-hooks in /hooks, configure your provider and check $broker status. No host process was restarted.");
+  console.log("Review the three broker-hooks commands in /hooks. Trust only with explicit approval.");
+  console.log('For new trusted providers, use "maxAccess": "inherit". Coding, test and debug workers can inherit Full Access. Exploration, review and research stay read-only.');
+  console.log("Existing routes are unchanged. Check the default model, available and maxAccess with $broker status in each client. No host process was restarted.");
 }
 
 if (import.meta.main === undefined) throw Error("Use Node.js 22.19+ or a newer supported LTS.");

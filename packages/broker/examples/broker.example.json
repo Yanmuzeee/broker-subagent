@@ -1,0 +1,13 @@
+{
+  "defaultRoute": "worker",
+  "routes": {
+    "worker": {
+      "description": "Default worker model",
+      "provider": "worker_provider",
+      "model": "worker-model",
+      "baseUrl": "https://api.example.com/v1",
+      "envKey": "WORKER_API_KEY",
+      "maxAccess": "inherit"
+    }
+  }
+}
