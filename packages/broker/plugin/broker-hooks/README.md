@@ -2,7 +2,7 @@
 
 Install alongside `broker-subagent`. Review the three commands in Codex with `/hooks` before use.
 
-- `UserPromptSubmit` handles explicit conversation controls, including commands sent with a task.
+- `UserPromptSubmit` remembers a hashed turn ID even while off. Steer with `broker on` to replan ongoing work or `broker off` to signal this chat's workers to stop and continue solo. Idle switches alone only change state.
 - `PostToolUse` watches for a local team notification after Broker calls.
 - `Interrupt` signals the worker group for the stopped conversation.
 

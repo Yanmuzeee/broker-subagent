@@ -4,7 +4,7 @@
 - Keep the three command shortcuts in `plugin/broker-subagent/skills/` explicit-only and aligned with `src/switch.ts`. They must never write conversation state.
 - Keep `examples/codex-delegation.md` opt-in per conversation. Never require a minimum worker count.
 - Only `src/switch.ts` may request opt-in from explicit user controls, including inline commands. Keep `src/hook-control.ts` and `src/conversation.ts` fail-closed for Ultra and missing host effort. Never store prompt text or trust model-supplied state.
-- Keep `src/mcp-server.ts`, `src/teams.ts` and `src/app-server.ts` gated through dispatch, queue promotion and follow-ups. Only explicit urgent sends may steer. Only stop the interrupted controller’s workers. Switching off alone must let active turns finish.
+- Keep `src/mcp-server.ts`, `src/teams.ts` and `src/app-server.ts` gated through dispatch, queue promotion and follow-ups. Only explicit urgent sends may steer workers. A steered off must stop only that chat’s workers. Idle controls must never resume work.
 - Keep role and dependency validation in `src/teams.ts` and `../shared/coordination/handoff.ts`. Never release unresolved handoffs without explicit controller acceptance.
 - Keep `src/mailbox.ts` and `../shared/coordination/reports.ts` controller-scoped. Redact before slicing. No worker text in privileged notices. Never release dependencies on queue acceptance alone.
 - Keep `src/runtime-events.ts` conservative. Never terminate unverified terminals or unload busy threads.

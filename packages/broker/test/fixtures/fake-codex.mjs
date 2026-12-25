@@ -255,6 +255,11 @@ function startTurn(thread, text) {
   thread.turns.push(turn);
   if (!thread.preview) thread.preview = text;
   persist(thread);
+  if (text.includes("late worker start")) {
+    setTimeout(() => send({ jsonrpc: "2.0", method: "turn/started",
+      params: { threadId: thread.id, turn: turnPayload(turn) } }), 350);
+    return { ...turn, status: "starting" };
+  }
   queueMicrotask(() => {
     send({
       jsonrpc: "2.0",

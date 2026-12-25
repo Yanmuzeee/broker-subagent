@@ -2,6 +2,7 @@
 // and the critical-path split (core/src/tools/handlers/multi_agents_spec.rs)
 // to Broker's opt-in, non-recursive, cross-provider workers.
 export const PARALLEL_GOALS =
+  "Idle switches alone never start work. Mid-turn off: verify stops, inspect partial work and continue solo. Mid-turn on: if enabled, replan remaining work and dispatch independent parts now. Only when enabled, prefer early parallel delegation with spawn_agent({cwd,context,tasks}). " +
   "Reassess parallel work on every user message, including mid-turn additions. " +
   "When overlap can save time or improve quality, promptly delegate independent deliverables to the configured default worker and keep the critical path moving locally. " +
   "Use up to 12 tasks per batch, one writer per output. Own key design decisions, give workers acceptance criteria, and personally verify critical diffs and risky behavior. Keep scheduling internal unless asked. Verify and integrate every requested result.";

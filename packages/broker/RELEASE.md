@@ -1,15 +1,16 @@
-## 分角色权限与安装核验
+## 工作中直接引导切换
 
-- 0.2.25 统一了快速开始、配置样例和代装指引。新建可信路由时显式配置 `"maxAccess": "inherit"`。探索、审查、调研保持只读。实现、测试、调试默认跟随主会话在目标目录的权限，包括完全权限。
-- 升级不会修改已有路由。省略 `maxAccess` 仍为只读。安装后通过 `$broker status` 核对目标路由，首次派发时确认实际沙箱。
+- `broker on` 提示主模型重新规划本轮剩余工作，主动派发可并行的部分。
+- `broker off` 自动停止本对话的子代理并取消排队任务和追问。主模型确认停止、检查已有改动后独立继续。
+- 空闲时单发开关只切换状态，不会恢复旧任务。已写入的文件和明确要求保留的后台终端会保留。
 
-`broker-hooks` 沿用 0.1.1。从 0.2.22 或更早版本升级时，请在 `/hooks` 重新审核三个钩子。
+**升级后须在 `/hooks` 重新审核 `broker-hooks` 0.1.2 的三条命令。** 不新增钩子。关闭时也会记录当前轮次的摘要，不存储消息正文。
 
 ## Codex
 
-Broker 0.2.25 aligns setup instructions and examples for trusted providers. Set `"maxAccess": "inherit"` to let implementers, testers and debuggers follow live controller permissions, including Full Access. Explorers, reviewers and researchers stay read-only. Existing routes are preserved. A missing limit still defaults to read-only. Verify the route with `$broker status` and check the sandbox on the first dispatch.
+Broker 0.2.26 supports direct mid-turn switching. Steer with `broker on` to ask the controller to replan and delegate remaining work. Steer with `broker off` to interrupt this chat’s workers, cancel pending jobs and let the controller verify partial work and continue solo. Idle switches never restart tasks. Provider cancellation is best effort.
 
-Hook package 0.1.1 is unchanged from 0.2.23. Upgrading from 0.2.22 or earlier requires a new review in `/hooks`.
+Review all three commands in `/hooks` on every platform after upgrading to `broker-hooks` 0.1.2. The hook keeps the current turn hash even when disabled. It stores no prompt text.
 
 Install the prebuilt Git marketplace on each Codex host.
 

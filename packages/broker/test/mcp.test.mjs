@@ -721,17 +721,50 @@ test("off by default, explicit control survives a new process, no cross-chat or 
   } finally { await app.close(); }
 });
 
-test("off drains active work and invalidates pending jobs even across immediate re-enable", () => crew(1, async ({rpc,spawn,wait,app}) => {
-  const {agents} = await spawn({tasks:[{name:"first",task:"delayed once"},{name:"later",task:"must never launch", dependsOn:["first"]}]});
+test("steered off stops only this chat and invalidates pending jobs even across immediate re-enable", () => crew(2, async ({rpc,spawn,wait,app}) => {
+  const sibling = await spawn({task:"slow independent"},"two");
+  const {agents} = await spawn({tasks:[{name:"first",task:"slow"},{name:"later",task:"must never launch", dependsOn:["first"]}]});
   assert.equal(agents[1].status,"queued");
-  await submit(app.root,"one","/broker off");
-  await assert.rejects(rpc("send",{agentId:agents[0].agentId,message:"continue"}),/broker_disabled/);
-  await submit(app.root,"one","/broker on");
+  await rpc("send",{agentId:agents[0].agentId,message:"must never replay"});
+  assert.match(await submit(app.root,"one","/broker off"), /take over and continue/);
+  assert.match(await submit(app.root,"one","/broker on"), /replan.*dispatch/);
+  const state = await rpc("routes",{});
+  assert.equal(state.enabled,true);
+  assert.equal(state.capacity.running,0);
+  assert.equal(state.capacity.queued,0);
   const done=await wait(agents);
-  assert.deepEqual(done.agents.map(a=>a.status),["completed","interrupted"]);
+  assert.deepEqual(done.agents.map(a=>a.status),["interrupted","interrupted"]);
+  assert.equal(done.agents[0].pendingMessages,undefined);
+  assert.equal((await rpc("list_agents",{},"two")).agents[0].status,"running");
+  await rpc("interrupt_agent",{agentId:sibling.agentId},"two");
+  const fresh=await spawn({name:"fresh",task:"new work"});
+  assert.equal((await wait([fresh])).agents[0].status,"completed");
   await submit(app.root,"one","关闭子代理");
   await assert.rejects(rpc("send",{agentId:agents[0].agentId,message:"restart"}),/broker_disabled/);
-  assert.equal((await wait([agents[0]])).agents[0].status,"completed");
+  assert.equal((await wait([agents[0]])).agents[0].status,"interrupted");
+}));
+
+test("steered off interrupts even a late worker start without a controller tool call", () => crew(1, async ({spawn,app}) => {
+  const job = await spawn({task:"late worker start"});
+  assert.equal(job.status,"starting");
+  const [,runtime,thread]=job.agentId.split(":");
+  const file=path.join(app.dataDir,"runtimes",runtime,"fake-threads",thread+".json");
+  await submit(app.root,"one","broker off");
+  const deadline=Date.now()+4000;
+  while (JSON.parse(await readFile(file,"utf8")).turns.at(-1).status!=="interrupted") {
+    assert.ok(Date.now()<deadline,"worker did not stop autonomously");
+    await new Promise(r=>setTimeout(r,40));
+  }
+}));
+
+test("an idle off changes preference without interrupting an earlier worker", () => crew(1, async ({rpc,spawn,wait,app}) => {
+  const job = await spawn({task:"delayed finish"});
+  const cue = await submit(app.root,"one","broker off",{turn_id:"fresh-turn"});
+  assert.doesNotMatch(cue,/take over|replan/);
+  await assert.rejects(rpc("send",{agentId:job.agentId,message:"extra"}),/broker_disabled/);
+  await new Promise(r=>setTimeout(r,400));
+  await writeFile(path.join(app.workspace,"allow-finish"),"");
+  assert.equal((await wait([job])).agents[0].status,"completed");
 }));
 
 test("switching off while resolving client roots blocks launch", async () => {
@@ -841,6 +874,24 @@ test("desktop control mentions, shortcuts and standalone messages share one swit
   } finally { await app.close(); }
 });
 
+test("idle switches only confirm state, while direct controls carry work guidance", async () => {
+  const root=await mkdtemp(path.join(tmpdir(),"broker-switch-"));
+  try {
+    for (const [index, command] of ["broker on","$broker-off","/broker on","关闭子代理"].entries()) {
+      const cue=await submit(root,"chat",command,{turn_id:"turn-"+index});
+      assert.match(cue,/verify it.*routes/);
+      assert.doesNotMatch(cue,/replan|take over|dispatch useful/);
+    }
+    await submit(root,"chat","SENSITIVE_TASK",{turn_id:"work"});
+    const steer=prompt=>submit(root,"chat",prompt,{turn_id:"work"});
+    assert.match(await steer("broker on"),/replan.*dispatch/);
+    assert.match(await steer("[$broker-off](/plugins/skills/broker-off/SKILL.md)"),/zero running and queued.*take over and continue/);
+    assert.match(await steer("$broker on SENSITIVE_TASK"),/replan.*dispatch/);
+    assert.match(await steer("broker off 请继续"),/take over and continue/);
+    assert.doesNotMatch(await steer("broker status"),/replan|take over/);
+  } finally { await rm(root,{recursive:true,force:true}); }
+});
+
 test("controller messages wait for success, preserve order, ownership and dependencies", () => crew(2, async ({rpc, spawn, wait}) => {
   const {agents} = await spawn({tasks:[
     {name:"first", task:"delayed implementation", owns:["api"]},
@@ -882,7 +933,7 @@ test("off or a changed permission cancels only the queued follow-up", () => crew
   await rpc("routes",{},"one","read-only");
   const b=await spawn({task:"delayed finish"});
   await rpc("send",{agentId:b.agentId,message:"do not run"});
-  await submit(app.root,"one","/broker off");
+  await submit(app.root,"one","/broker off",{turn_id:"fresh-turn"});
   await writeFile(path.join(app.workspace,"allow-finish"),"");
   const final=await wait([a,b]);
   assert.ok(final.agents.every(x=>x.status==="completed" && x.output.startsWith("result:delayed finish") && !x.pendingMessages),JSON.stringify(final));
@@ -1191,9 +1242,10 @@ test("each added goal gets a fresh planning cue without changing the live grant 
   const result=await wait([original,chart,conflict]);
   assert.deepEqual(result.agents.map(a=>a.status),["completed","completed","completed"]);
   assert.match(await submit(app.root,"one","$broker-on Additional goal"),/New input during this turn/);
-  for (const msg of ["$broker on","$broker status","$broker off","other"]) {
-    assert.doesNotMatch(await submit(app.root,"one",msg),/dispatch it now|independent deliverables/);
-  }
+  assert.match(await submit(app.root,"one","$broker on"),/replan.*dispatch/);
+  assert.doesNotMatch(await submit(app.root,"one","$broker status"),/replan|take over/);
+  assert.match(await submit(app.root,"one","$broker off"),/take over and continue/);
+  assert.doesNotMatch(await submit(app.root,"one","other"),/dispatch it now|independent deliverables/);
   assert.equal((await rpc("routes",{})).enabled,false);
   assert.equal((await rpc("routes",{},"two")).enabled,true);
   const first=await submit(app.root,"two","new task",{turn_id:"other-turn"});

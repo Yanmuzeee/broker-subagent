@@ -73,10 +73,11 @@ async function controller(home, workspace, installed = false) {
         const item=o.params.item;
         assert.equal(item.status,"completed",JSON.stringify([item.tool, item.error, item.result?.structuredContent?.code, item.result?.structuredContent?.message]));
         results.push(item.result.structuredContent);
-        if (additionalInput && !steerId && item.tool==="spawn_agent") {
+        if (additionalInput && !steerId && item.tool===(additionalInput.after ?? "spawn_agent")) {
+          await additionalInput.ready?.();
           steerId=++id;
           send({id:steerId,method:"turn/steer",params:{threadId,expectedTurnId:started.id,
-            input:[{type:"text",text:additionalInput,text_elements:[]}]}});
+            input:[{type:"text",text:additionalInput.text ?? additionalInput,text_elements:[]}]}});
         }
       }
       if(o.method==="turn/completed") {
@@ -349,6 +350,66 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
     await app?.close();
     await mock.close();
     await rm(home,{recursive:true,force:true,maxRetries:8});
+  }
+});
+
+test("direct on replans an off turn and direct off hands back a quiet workspace", {timeout:60000}, async()=>{
+  const home=await realpath(await mkdtemp(path.join(tmpdir(),"broker-switch-")));
+  const workspace=path.join(home,"project");
+  const routes={name:"routes",args:{}};
+  const plan=[];
+  const guidance=[];
+  const mock=await startMockProvider(record=>{
+    const steer=plan[0];
+    if(typeof steer==="string") {
+      if(!record.userText.includes(steer)) return {hold:true};
+      plan.shift();
+      const input=record.body.input;
+      const last=input.findLastIndex(x=>x.role==="user");
+      guidance.push(JSON.stringify(input.slice(last+1).filter(x=>x.role==="developer")));
+    }
+    return plan.shift();
+  });
+  const traffic=()=>mock.responseRequests().filter(r=>r.path==="/worker/responses");
+  let app,active;
+  try {
+    app=await installFixture(home,workspace,mock);
+    const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
+    plan.push(routes,"broker on",routes,{name:"spawn_agent",args:{cwd:workspace,role:"explorer",task:"[[reply:delegated]]"}},
+      {name:"wait_agent",args:{waitForAll:true}});
+    const [before,on,,done]=await app.turn(thread,"Inspect the parser and tests",{after:"routes",text:"broker on"});
+    assert.equal(before.enabled,false);
+    assert.equal(on.enabled,true);
+    assert.match(guidance[0],/replan.*dispatch/i);
+    assert.equal(done.agents[0].status,"completed");
+
+    plan.push({name:"spawn_agent",args:{cwd:workspace,tasks:[
+      {name:"writer",task:"[[mock:thinking]] live-work",owns:["file.txt"]},
+      {name:"pending",task:"must-not-start"},
+    ]}},"broker off",routes,{name:"list_agents",args:{}});
+    const [batch,off,snapshot]=await app.turn(thread,"Continue with changes and tests",{
+      text:"broker off",ready:async()=>{
+        active=await mock.waitFor(r=>r.path==="/worker/responses" && r.userText.includes("live-work"),10000,"live worker");
+        assert.ok(!active.closed);
+      },
+    });
+    assert.equal(batch.agents[1].status,"queued");
+    assert.match(guidance[1],/take over.*continue/i);
+    assert.equal(off.enabled,false);
+    assert.equal(off.capacity.running+off.capacity.queued,0);
+    for(const worker of batch.agents) {
+      assert.equal(snapshot.agents.find(a=>a.name===worker.name)?.status,"interrupted");
+    }
+    assert.ok(active.closed);
+    for(const command of ["broker on","broker off"]) {
+      plan.push(routes);
+      const [mode]=await app.turn(thread,command);
+      assert.equal(mode.enabled,command==="broker on");
+      assert.equal(mode.capacity.running+mode.capacity.queued,0);
+    }
+    assert.equal(traffic().length,2);
+  } finally {
+    await app?.close();await mock.close();await rm(home,{recursive:true,force:true,maxRetries:5});
   }
 });
 

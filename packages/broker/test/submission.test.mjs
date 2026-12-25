@@ -71,11 +71,11 @@ test("denied activation is neither revisited in the same turn nor persisted", ()
   assert.equal(submitControl(ultra, "turn-1", "status"), "off");
   assert.equal(submitControl(ultra, "turn-1", "on"), "off");
   assert.equal(resolveMode(ultra, "turn-1", "max").enabled, false);
-  assert.equal(submitControl(ultra, "turn-1", "off"), "off");
+  assert.equal(submitControl(ultra, "turn-1", "off"), "steered-off");
   assert.equal(resolveMode(ultra, "turn-1", "max").enabled, false);
   assert.equal(submitControl(ultra, "turn-2"), "off");
   assert.equal(resolveMode(ultra, "turn-2", "max").enabled, false);
-  assert.equal(submitControl(ultra, "turn-2", "on"), "initial");
+  assert.equal(submitControl(ultra, "turn-2", "on"), "steered");
   assert.equal(resolveMode(ultra, "turn-2", "max").enabled, true);
 
   const missing = "missing-effort";
@@ -105,17 +105,33 @@ test("Ultra suspends an already confirmed opt-in without persisting a pending re
 test("explicit off clears pending and confirmed state without revival", () => withHome(() => {
   const thread = "explicit-off";
   assert.equal(submitControl(thread, "turn-1", "off"), "off");
-  assert.equal(submitControl(thread, "turn-1", "on"), "initial");
+  assert.equal(submitControl(thread, "turn-1", "on"), "steered");
   assert.equal(submitControl(thread, "turn-1"), "steered");
-  assert.equal(submitControl(thread, "turn-1", "off"), "off");
+  assert.equal(submitControl(thread, "turn-1", "off"), "steered-off");
   assert.equal(submitControl(thread, "turn-1"), "off");
   assert.equal(resolveMode(thread, "turn-1", "max").enabled, false);
 
   assert.equal(submitControl(thread, "turn-2", "on"), "initial");
   assert.equal(resolveMode(thread, "turn-2", "max").enabled, true);
-  assert.equal(submitControl(thread, "turn-2", "off"), "off");
+  assert.equal(submitControl(thread, "turn-2", "off"), "steered-off");
   assert.equal(resolveMode(thread, "turn-2", "max").enabled, false);
   assert.equal(submitControl(thread, "turn-3"), "off");
+}));
+
+test("steered off fences each generation without permanently stopping the controller turn", () => withHome(() => {
+  const thread = "switching", turn = "same";
+  assert.equal(submitControl(thread, turn), "off");
+  for (let i = 0; i < 2; i++) {
+    assert.equal(submitControl(thread, turn, "on"), "steered");
+    const guard = dispatchGuard(thread, resolveMode(thread, turn, "max"));
+    assert.equal(guard.interrupted(), false);
+    assert.equal(submitControl(thread, turn, "off"), "steered-off");
+    assert.equal(guard.interrupted(), true);
+  }
+  recordInterrupt(thread, turn);
+  submitControl(thread, turn, "off");
+  submitControl(thread, turn, "on");
+  assert.equal(resolveMode(thread, turn, "max").enabled, false);
 }));
 
 test("stop blocks pending activation in its turn and stale stops do not cross turns", () => withHome(() => {

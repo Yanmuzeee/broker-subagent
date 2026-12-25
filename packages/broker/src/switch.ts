@@ -67,16 +67,21 @@ async function run(): Promise<void> {
   if (command === "off") {
     output(intro + "User requested Broker off. The local hook cleared opt-in. Call broker routes once now. " +
       "Only confirm Broker is off for this chat if sessionKnown and enabled=false. Otherwise report verification failed. " +
-      (control?.task ? " Continue the user's task now without Broker." : " Acknowledge briefly."));
-  } else if (command === "on" && control?.task) {
+      (submission === "steered-off"
+        ? "This chat's workers were signalled to stop. Verify zero running and queued before overlapping edits. If needed, wait for stops and report unresolved work. Check partial results, diffs and retained terminals, then take over and continue the current task yourself without delegation. Never restart stopped workers."
+        : control?.task ? "Continue the user's task now without Broker." : "Acknowledge briefly. Do not start or resume work."));
+  } else if (command === "on" && (control?.task || submission === "steered")) {
     output(intro + "User requested Broker on with a task. Call broker routes once now. Continue the user's task in this turn. " +
       "If blocked or unavailable, explain briefly and continue without Broker. Ultra always disables Broker. " +
-      "Only if sessionKnown and enabled, confirm Broker is on once and apply this guidance. " + delegationHint(submission === "steered"));
+      "Only if sessionKnown and enabled, confirm Broker is on once and apply this guidance. " +
+      (submission === "steered"
+        ? "New input during this turn. Immediately replan unfinished work. Proactively dispatch useful independent parts now, avoid duplicate work, and continue the critical path yourself. Verify results. Never revive stopped or unrelated tasks."
+        : delegationHint(false)));
   } else if (command) {
     output(intro + "User requested Broker " + command + ". Call the read-only broker routes tool now to check the host effort. " +
       "If blockedBy is ultra, explain that Ultra uses native subagents and Broker is unavailable. " +
       "If unknown_effort, report that Broker is disabled because the effort could not be verified. Otherwise report the verified Broker state. Never confirm on without sessionKnown and enabled=true. " +
-      "Never claim activation without checking. Do not start any work for this command.");
+      "Never claim activation without checking. This control alone starts no work. Never resume past tasks.");
   } else if (submission !== "off") {
     output("Broker opt-in exists. Ultra always disables Broker. Honor opt-outs and never automatically resume stopped work. " +
       "Only when enabled, use the configured default worker after one live routes.enabled check this turn. " +
