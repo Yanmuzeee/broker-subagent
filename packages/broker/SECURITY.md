@@ -114,7 +114,8 @@ and trust them in `/hooks`; review again if the package changes.
   private through profile ACLs. POSIX file modes apply only on POSIX hosts.
 - **Switch state:** the `UserPromptSubmit` hook inspects submitted text for
   explicit controls without storing or forwarding that text. It stores a
-  random generation, hashed turn ID and confirmation under
+  hashed turn ID even while off to recognize subsequent steering. A steered
+  off writes a fresh local stop token. The opt-in generation and confirmation live under
   `~/.local/state/mixagents-broker/enabled/<sha256(thread)>` (mode 0600,
   owner-only). The operating-system account owns this state; it is a preference,
   not a security boundary against other processes running as the same user.

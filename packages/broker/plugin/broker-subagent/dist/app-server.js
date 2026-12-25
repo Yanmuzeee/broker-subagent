@@ -523,6 +523,7 @@ export class AppServerRuntime extends EventEmitter {
         const interrupted = check?.interrupted;
         if (!turnId || !interrupted || agent.status !== "running")
             return;
+        delete agent.startingGuard;
         // Also observe silent model streams, with no dependency on a live wait_agent call.
         let pending = false;
         const tick = () => {
@@ -647,9 +648,6 @@ export class AppServerRuntime extends EventEmitter {
             else if (agent.activeTurnId && agent.status === "running") {
                 this.#watch(agent, check);
             }
-        }
-        finally {
-            delete agent.startingGuard;
         }
         this.#updated();
         return this.snapshot(agent);
@@ -883,8 +881,12 @@ export class AppServerRuntime extends EventEmitter {
         }
         delete agent.output;
         delete agent.error;
-        if (!steer && check)
-            agent.startingGuard = check;
+        if (!steer) {
+            if (check)
+                agent.startingGuard = check;
+            else
+                delete agent.startingGuard;
+        }
         try {
             if (steer) {
                 await this.#request("turn/steer", {
@@ -921,10 +923,6 @@ export class AppServerRuntime extends EventEmitter {
             else if (agent.activeTurnId && agent.status === "running") {
                 this.#watch(agent, check);
             }
-        }
-        finally {
-            if (!steer)
-                delete agent.startingGuard;
         }
         this.#updated();
         return this.snapshot(agent);
@@ -1197,7 +1195,7 @@ export class AppServerRuntime extends EventEmitter {
             agent.status = "running";
             delete agent.output;
             delete agent.error;
-            // The notification can precede the turn/start reply by a full RPC timeout.
+            // A turn can become interruptible before or after turn/start returns.
             if (agent.startingGuard)
                 this.#watch(agent, agent.startingGuard);
             this.#updated();
@@ -1217,6 +1215,7 @@ export class AppServerRuntime extends EventEmitter {
                 return;
             }
             this.#unwatch(agent);
+            delete agent.startingGuard;
             if (turn.status === "interrupted" && agent.stoppingTurn === turn.id) {
                 agent.interruptedAck = true;
                 return;

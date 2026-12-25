@@ -84,7 +84,9 @@ try { codex } finally {
 
 - `$broker-on`（完整写法：`$broker-subagent:broker-on`）：为当前对话开启 Broker，可在同一条消息中附带任务。
 - `$broker-status`（或单独发送 `$broker`；完整写法：`$broker-subagent:broker-status` / `$broker-subagent:broker`）：查询状态。
-- `$broker-off`（完整写法：`$broker-subagent:broker-off`）：停止新的派发。
+- `$broker-off`（完整写法 `$broker-subagent:broker-off`）关闭本对话的 Broker。
+- **工作中直接引导**时，发送 `broker on` 让主模型重新规划当前任务，主动派发适合并行的部分。发送 `broker off` 让程序停止本对话的子代理，主模型核对已完成的工作后独立继续。
+- **空闲时**单发开关只切换状态，不会启动或恢复任务。带上任务则按新状态继续处理。更新到 `broker-hooks` 0.1.2 后请在 `/hooks` 重新审核三条命令。
 - 主会话回合失败或被中断时，Broker 只在确认回合状态或确认状态通道丢失后取消该回合的 worker；条件和隐私限制见[主会话失败状态](packages/broker/README.zh-CN.md#主会话失败状态)。
 
 Ultra 模式始终停用 Broker。若显式开启后仍为关闭，请确认 `broker-hooks@broker-subagent` 已安装且已在 `/hooks` 中信任。

@@ -169,8 +169,19 @@ in the same turn.
   `sessionKnown` is false and Broker cannot be enabled.
 - Enabled conversations keep their mode across compaction, restart and resume
   on the same machine and account.
-- Turning Broker off prevents new starts and follow-ups and cancels pending
-  jobs; active turns finish and existing results remain available.
+- Start a message with `broker on` or `broker off`. Review the three commands
+  in `/hooks` after upgrading to `broker-hooks` 0.1.2. A long tool call may
+  delay processing until Codex accepts the steer into the active turn.
+- **Steer on** asks the controller to replan remaining work and dispatch useful
+  independent parts immediately. The controller chooses the split.
+- **Steer off** blocks new work, cancels queues and follow-ups and automatically
+  interrupts this chat's workers. The controller should confirm zero running
+  and queued, check partial results, diffs and retained terminals, then continue
+  solo. Edits and explicitly retained terminals survive. A provider may still
+  process and bill a request already sent.
+- **At idle**, a switch alone only updates the preference. It never starts or
+  resumes work. Off blocks new dispatches and follow-ups while previously
+  running workers can finish. Attached tasks use the selected mode.
 - Stopping the active controller turn triggers `Interrupt`: this chat's
   workers are interrupted and pending jobs and follow-ups are cancelled.
   History survives and work resumes only on explicit controller action. An

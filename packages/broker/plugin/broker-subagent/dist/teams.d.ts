@@ -408,6 +408,7 @@ export declare class Teams {
         queued: number;
         available: number;
     };
+    settleStops(session: string, cancelled: AbortSignal): Promise<void>;
     progress(session: string): string;
     summary(session: string, remember?: boolean): {
         team?: never;

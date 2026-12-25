@@ -56,8 +56,12 @@ Dispatch gating:
   marker blocks pending work from that turn. A manual stop of an active
   controller turn interrupts this chat's workers and cancels queued jobs and
   follow-ups; an idle parent does not emit `Interrupt`.
-- Turning Broker off prevents new starts and follow-ups and cancels pending
-  jobs, while active turns finish and existing results remain available.
+- The hook remembers the hashed turn ID even when disabled. Within that same
+  turn, on requests replanning and off signals the conversation's workers to
+  stop. A fresh stop token invalidates earlier dispatches even across rapid
+  re-enables. The controller checks outstanding counts before taking over.
+  Idle switches do not start or interrupt workers. Off blocks new starts,
+  queued assignments and pending follow-ups in both cases.
 - Switch state is stored under `~/.local/state/mixagents-broker/enabled/` by a
   hash of the Codex thread ID, owner-only. It is a preference, not a security
   boundary against other processes running as the same user.
@@ -160,7 +164,7 @@ reports go to the parent (up to 24,000 characters). Milestones are limited to
 8 and other reports to 12 per assignment; a peer inbox holds 12 messages.
 Incoming messages are collected only through a worker-initiated tool call, and
 the mailbox notice contains only fixed text. Only the controller starts,
-continues, steers or interrupts workers.
+continues or steers workers.
 
 An explicit new assignment may reuse an eligible completed or interrupted
 thread when name or ownership, scope, role, workspace and runtime match, and

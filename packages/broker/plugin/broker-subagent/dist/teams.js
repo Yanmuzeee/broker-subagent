@@ -3,7 +3,7 @@ import { canObserve, TurnSource, TurnWatch } from "./turn-watch.js";
 import { environmentValue } from "./config.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { conflicts, held, prereqs, schedule, waitingFor } from "#shared/coordination/schedule";
 import { isDeepStrictEqual } from "node:util";
 import { TeamHistory } from "./history.js";
@@ -301,6 +301,19 @@ export class Teams {
     capacity(session) {
         const { running, queued } = this.#counts(session);
         return { running, queued, available: Math.max(0, this.broker.freeSlots - this.#opening) };
+    }
+    // Let the existing turn-ID watchers acknowledge a stop before handing files
+    // back. A timeout leaves the real running count visible to the controller.
+    async settleStops(session, cancelled) {
+        const stopping = [...this.#jobs].filter(j => j.session === session && j.state !== "done" &&
+            j.dispatch.check?.interrupted?.());
+        if (!stopping.length)
+            return;
+        const signal = AbortSignal.any([cancelled, AbortSignal.timeout(6000)]);
+        while (!signal.aborted && !this.#closed && stopping.some(j => j.state !== "done")) {
+            await once(this.#events, "change", { signal }).catch(error => { if (!signal.aborted)
+                throw error; });
+        }
     }
     progress(session) {
         const { running, queued, attention } = this.#counts(session);
@@ -924,6 +937,9 @@ export class Teams {
                 job.batch.push(job);
                 fromDisk = true;
             }
+        }
+        if (job.state !== "done" && job.dispatch.check?.interrupted?.()) {
+            throw new BrokerError("broker_disabled", "This assignment is stopping. Verify the stop before assigning more work.");
         }
         if (job.resume || (job.state === "active" && !urgent)) {
             if (!isDeepStrictEqual(job.dispatch.host, host)) {

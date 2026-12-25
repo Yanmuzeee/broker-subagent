@@ -1,6 +1,6 @@
 {
   "name": "broker-hooks",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local Codex lifecycle hooks for Broker",
   "type": "module",
   "license": "MIT",
