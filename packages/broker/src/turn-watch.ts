@@ -7,7 +7,6 @@ type Status = "inProgress" | "failed" | "interrupted" | "completed";
 const isStatus = (v:unknown): v is Status =>
   v === "inProgress" || v === "failed" || v === "interrupted" || v === "completed";
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-const graceMs = 30_000;
 
 // CLI and Windows need no extra daemon. Use only the exact indexed status,
 // never infer failure from a quiet log, a transient stream error or another turn.
@@ -47,7 +46,10 @@ export class TurnSource {
           threadId:this.thread, limit:4, sortDirection:"desc", itemsView:"notLoaded",
         });
         const match = Array.isArray(data) && data.find(row => row?.id === this.turn);
-        if (match && isStatus(match.status)) {
+        // Codex can present an unfinished turn owned by another server as
+        // interrupted. Without an end time, trust only the persisted status.
+        if (match && isStatus(match.status) && (match.status !== "interrupted" ||
+            (Number.isFinite(match.completedAt) && match.completedAt > 0))) {
           this.#live = true;
           return match.status;
         }
@@ -72,20 +74,19 @@ export class TurnSource {
 // Holds are reversible. A stop is latched in memory on that turn's guards only.
 export class TurnWatch {
   #seen = false;
-  #lostAt: number | undefined;
+  #holding = false;
   #pending: Promise<void> | undefined;
   #timer: NodeJS.Timeout | undefined;
   #closed = false;
   #stopped = false;
   get stopped() { return this.#stopped; }
-  get holding() { return this.#lostAt !== undefined && !this.#stopped; }
+  get holding() { return this.#holding; }
 
   constructor(
     readonly source: Pick<TurnSource,"read"|"close">,
     readonly interested: () => boolean,
     readonly changed: () => void,
     readonly retired: () => void,
-    readonly now = () => performance.now(),
   ) {}
 
   refresh():Promise<void> {
@@ -103,18 +104,11 @@ export class TurnWatch {
     if (this.#closed) return;
     if (!this.interested()) { this.close(); return; }
     const held = this.holding;
-    if (status === "failed" || status === "interrupted") this.#stopped = true;
-    else if (status === "completed") {
-      this.#lostAt = undefined;
-      this.close();
-    } else if (status === "inProgress") {
-      this.#seen = true;
-      this.#lostAt = undefined;
-    } else if (this.#seen) {
-      this.#lostAt ??= this.now();
-      if (this.now() - this.#lostAt >= graceMs) this.#stopped = true;
-    }
-    if (this.#stopped) this.close();
+    if (status === "inProgress") this.#seen = true;
+    // Losing the observer does not prove the controller has stopped.
+    this.#holding = this.#seen && status === undefined;
+    this.#stopped = status === "failed" || status === "interrupted";
+    if (this.#stopped || status === "completed") this.close();
     if (this.#stopped || held !== this.holding) this.changed();
   }
 

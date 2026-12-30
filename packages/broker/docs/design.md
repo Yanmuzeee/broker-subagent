@@ -62,6 +62,9 @@ Dispatch gating:
   re-enables. The controller checks outstanding counts before taking over.
   Idle switches do not start or interrupt workers. Off blocks new starts,
   queued assignments and pending follow-ups in both cases.
+- Loss of a previously observed running turn holds starts until status
+  recovers. Only confirmed failure or interruption fences that turn. Recovery
+  never replays cancelled assignments.
 - Switch state is stored under `~/.local/state/mixagents-broker/enabled/` by a
   hash of the Codex thread ID, owner-only. It is a preference, not a security
   boundary against other processes running as the same user.

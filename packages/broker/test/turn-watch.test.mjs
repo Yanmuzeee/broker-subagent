@@ -8,14 +8,13 @@ import test from "node:test";
 import { TurnWatch, TurnSource } from "../plugin/broker-subagent/dist/turn-watch.js";
 
 function monitor() {
-  let status, now = 0, active = true;
+  let status, active = true;
   const events = [];
   const watch = new TurnWatch({read:async()=>status, close:()=>events.push("close")},
     ()=>active, ()=>events.push(watch.stopped ? "stop" : watch.holding ? "hold" : "continue"),
-    ()=>events.push("retire"), ()=>now);
-  return {watch, events, detach(){ active = false; }, async tick(value, elapsed=0) {
+    ()=>events.push("retire"));
+  return {watch, events, detach(){ active = false; }, async tick(value) {
     status = value;
-    now += elapsed;
     await watch.refresh();
   }};
 }
@@ -23,9 +22,9 @@ function monitor() {
 test("no deadline for unobservable hosts, long active turns or confirmed normal completion",async()=>{
   const {tick,watch,events} = monitor();
   await tick(undefined);
-  await tick(undefined,90_000);
+  await tick(undefined);
   await tick("inProgress");
-  await tick("inProgress",3_600_000);
+  await tick("inProgress");
   assert.deepEqual(events,[]);
   await tick("completed");
   await tick("failed");
@@ -33,20 +32,32 @@ test("no deadline for unobservable hosts, long active turns or confirmed normal 
   assert.equal(watch.stopped,false);
 });
 
-test("temporary loss holds dispatch, recovers, and sustained loss cancels once after a fresh grace window",async()=>{
+test("a lost status holds without a deadline, recovers, and a real failure still latches",async()=>{
+  // No injected clock: advance the ambient clock so a timer-based stop would fail.
+  const wall=performance.now;
+  let now=0;
+  performance.now=()=>now;
   const {tick,events,watch}=monitor();
-  await tick("inProgress");
-  await tick(undefined);
-  assert.equal(watch.holding,true);
-  await tick("inProgress",29_999);
-  assert.equal(watch.holding,false);
-  await tick(undefined,10_000);
-  await tick(undefined,29_999);
-  assert.equal(watch.stopped,false);
-  await tick(undefined,1);
-  await tick("inProgress",120_000);
-  assert.equal(watch.stopped,true);
-  assert.deepEqual(events,["hold","continue","hold","close","retire","stop"]);
+  try {
+    await tick("inProgress");
+    await tick(undefined);
+    assert.equal(watch.holding,true);
+    for (let minute=0;minute<5;minute++) {
+      now+=60_000;
+      await tick(undefined);
+      assert.equal(watch.holding,true);
+      assert.equal(watch.stopped,false);
+    }
+    assert.deepEqual(events,["hold"]);
+    await tick("inProgress");
+    assert.equal(watch.holding,false);
+    assert.equal(watch.stopped,false);
+    await tick("failed");
+    assert.equal(watch.stopped,true);
+    assert.deepEqual(events,["hold","continue","close","retire","stop"]);
+  } finally {
+    performance.now=wall;
+  }
 });
 
 test("terminal failure or interruption latches on the original turn only",async()=>{
@@ -104,6 +115,40 @@ test("only the matching turn counts, and a stale history row cannot hide a lost 
   assert.equal(await fallback.read(),"failed");
   live.close();
   fallback.close();
+});
+
+test("an unloaded interrupted turn without a completion time is not terminal",async()=>{
+  const home=await mkdtemp(path.join(tmpdir(),"broker-watch-"));
+  const previous=process.env.CODEX_HOME;
+  process.env.CODEX_HOME=home;
+  const thread=randomUUID(), turn=randomUUID();
+  let status="interrupted", completedAt=null;
+  const source=new TurnSource(thread,turn,async()=>({
+    close(){},
+    async request(method,params) {
+      assert.equal(params.threadId,thread);
+      assert.equal(method,"thread/turns/list");
+      assert.equal(params.itemsView,"notLoaded");
+      return {data:[
+        {id:randomUUID(),status:"failed",completedAt:1},
+        {id:turn,status,completedAt},
+      ]};
+    }
+  }));
+  try {
+    assert.equal(await source.read(),undefined);
+    status="inProgress";
+    assert.equal(await source.read(),"inProgress");
+    status="interrupted";
+    assert.equal(await source.read(),undefined);
+    completedAt=Date.now();
+    assert.equal(await source.read(),"interrupted");
+  } finally {
+    source.close();
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME=previous;
+    await rm(home,{recursive:true,force:true,maxRetries:5});
+  }
 });
 
 test("an in-flight read is shared by parallel promotions and ignored after teardown",async()=>{

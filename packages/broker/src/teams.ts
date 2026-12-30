@@ -38,7 +38,6 @@ interface Job {
   previousReportId?: string;
   reportId?: string;
   resume?: boolean;
-  deferred?: boolean;
   incoming: {text:string; after:number}[];
   assignment?: symbol;
   handoffs?: Map<Job,string>;
@@ -161,7 +160,7 @@ export class Teams {
         }
         if (watch.stopped) for (const job of this.#jobs) {
           if (!owns(job)) continue;
-          if (job.state === "queued") this.#finish(job,"interrupted","Controller failed or disconnected before dispatch");
+          if (job.state === "queued") this.#finish(job,"interrupted","Controller failed or was interrupted before dispatch");
           else if (job.state === "active") this.#discard(job);
         }
         this.#changed();
@@ -392,7 +391,8 @@ export class Teams {
       : [];
     let stage: AgentStage | undefined;
     if (job.state === "queued") {
-      if (waiting.length) stage = dependencies.some(held) ? "waiting_for_review" : "waiting_for_dependencies";
+      if (job.dispatch.check?.watch?.holding) stage = "waiting_for_controller";
+      else if (waiting.length) stage = dependencies.some(held) ? "waiting_for_review" : "waiting_for_dependencies";
       else if (owners.length) stage = "waiting_for_files";
       else stage = job.resume ? "waiting_for_follow_up" : "queued";
     } else if (job.state === "opening") stage = "starting";
@@ -593,7 +593,7 @@ export class Teams {
         // Piggyback on a worker-initiated tool call. Never use turn/steer for peer traffic.
         const inbox = (status: string) => {
           delete job.notified;
-          if (dispatchExpired(job)) return status;
+          if (dispatchExpired(job) || job.dispatch.check?.watch?.holding) return status;
           const instructions = job.followUps?.splice(0) ?? [];
           job.received = (job.received ?? 0) + instructions.length + job.incoming.length;
           // Merge in arrival order, preserving the distinct authority labels.
@@ -705,10 +705,7 @@ export class Teams {
         continue;
       }
       if (decision === "wait" || j.dispatch.check?.watch?.holding ||
-          (j.dispatch.host?.sandbox === "danger-full-access" && j.session !== live)) {
-        j.deferred = true;
-        continue;
-      }
+          (j.dispatch.host?.sandbox === "danger-full-access" && j.session !== live)) continue;
       j.state = "opening";
       this.#opening++;
       starts.push(this.#start(j,records));
@@ -738,7 +735,7 @@ export class Teams {
   async #start(job: Job, records: Map<string,SavedAgent[]>) {
     const { prepared: p, session } = job;
     const watch = job.dispatch.check?.watch;
-    if (watch && (job.deferred || job.resume)) {
+    if (watch) {
       // A worker finishing between monitor ticks must not release a successor
       // into a failed parent turn. Reserve its slot until the check completes.
       await watch.refresh();
@@ -826,6 +823,8 @@ export class Teams {
       invalid("context must be a short, non-sensitive controller brief");
     }
     const prepared = await this.broker.prepare(dispatch, items);
+    const watch = this.#watches.get(session + "/" + dispatch.check?.turnId);
+    if (watch?.holding) await watch.refresh();
     this.#checkTurn(session, dispatch.check);
     const box = this.#box(session);
     const key = JSON.stringify([prepared[0]!.cwd, prepared[0]!.route.id]);
@@ -864,7 +863,12 @@ export class Teams {
   }
 
   async send(session: string, args: Args, host: Dispatch["host"], check: DispatchGuard, clientRoots: string[]) {
+    const watch = this.#watches.get(session + "/" + check.turnId);
+    if (watch) await watch.refresh();
     this.#checkTurn(session,check);
+    if (watch?.holding) {
+      throw new BrokerError("controller_unavailable", "Controller status unavailable. No message sent. Wait for recovery.");
+    }
     let job = this.#find(session, args.agentId);
     let fromDisk = false;
     if (typeof args.message !== "string" || !args.message.trim()) invalid("message must be non-empty");
@@ -932,6 +936,8 @@ export class Teams {
       this.#jobs.add(next);
       this.#track(session,check);
       try {
+        if (check.watch && check.watch !== watch) await check.watch.refresh();
+        this.#checkTurn(session,check);
         const view = await this.broker.send(id(job), message, host, this.#port(next), check);
         this.#update(next, view);
         return this.#display(next);

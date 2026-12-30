@@ -1,16 +1,14 @@
-## 工作中直接引导切换
+## 修复主对话仍在运行时误停子代理的问题
 
-- `broker on` 提示主模型重新规划本轮剩余工作，主动派发可并行的部分。
-- `broker off` 自动停止本对话的子代理并取消排队任务和追问。主模型确认停止、检查已有改动后独立继续。
-- 空闲时单发开关只切换状态，不会恢复旧任务。已写入的文件和明确要求保留的后台终端会保留。
+- 暂时查不到主对话状态时，已运行的子代理继续工作，新派发等待。状态恢复后同一轮即可继续派发。
+- 跨进程查询返回中断但缺少结束时间时，Broker 会核实本地轮次记录。
+- 手动停止、工作中关闭 Broker 和确定的主对话失败仍会取消相关工作。已停止的任务不会自动重启。
 
-**升级后须在 `/hooks` 重新审核 `broker-hooks` 0.1.2 的三条命令。** 不新增钩子。关闭时也会记录当前轮次的摘要，不存储消息正文。
+沿用 `broker-hooks` 0.1.2，无须重新信任已审核的同版本钩子。
 
 ## Codex
 
-Broker 0.2.26 supports direct mid-turn switching. Steer with `broker on` to ask the controller to replan and delegate remaining work. Steer with `broker off` to interrupt this chat’s workers, cancel pending jobs and let the controller verify partial work and continue solo. Idle switches never restart tasks. Provider cancellation is best effort.
-
-Review all three commands in `/hooks` on every platform after upgrading to `broker-hooks` 0.1.2. The hook keeps the current turn hash even when disabled. It stores no prompt text.
+Broker 0.2.27 keeps active workers running through status outages. New starts wait for confirmation of the same turn. An interruption without an end time needs corroboration. Manual stops, mid-turn off and confirmed failures still cancel work. Recovery never replays stopped tasks. The hooks package is unchanged at 0.1.2.
 
 Install the prebuilt Git marketplace on each Codex host.
 

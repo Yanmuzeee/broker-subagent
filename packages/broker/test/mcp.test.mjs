@@ -1012,6 +1012,38 @@ test("live host controls sibling access, even after a full-access call or a syml
   } finally { await app.close(); }
 });
 
+test("losing parent status holds new work, preserves the running worker and permits same-turn recovery", async()=>{
+  const {DatabaseSync}=await import("node:sqlite");
+  const thread=randomUUID(), turn=randomUUID();
+  const app=await launchServer({enabled:[],statusDb:true,maxConcurrentAgents:3});
+  const db=new DatabaseSync(path.join(app.root,"thread_history_1.sqlite"));
+  const cwd=app.workspace;
+  const meta=workspaceMeta(cwd,thread,"workspace-write");
+  meta["x-codex-turn-metadata"].turn_id=turn;
+  const rpc=async (name,args={}) => (await app.client.request("tools/call",{name,arguments:args,_meta:meta})).structuredContent;
+  try {
+    db.exec("CREATE TABLE thread_turns (thread_id TEXT,turn_id TEXT,status TEXT,PRIMARY KEY(thread_id,turn_id))");
+    const set=db.prepare("INSERT OR REPLACE INTO thread_turns VALUES(?,?,?)");
+    set.run(thread,turn,"inProgress");
+    await submit(app.root,thread,"$broker-on",{turn_id:turn});
+    const active=await rpc("spawn_agent",{cwd,task:"slow",name:"active"});
+    assert.equal(active.status,"running");
+    db.exec("DELETE FROM thread_turns");
+    const paused=await rpc("spawn_agent",{cwd,task:"after recovery",name:"pending"});
+    assert.equal(paused.stage,"waiting_for_controller");
+    const sent=await rpc("send",{agentId:active.agentId,message:"must not steer",urgent:true});
+    assert.equal(sent.code,"controller_unavailable");
+    assert.equal((await rpc("list_agents")).agents.find(a=>a.name==="active").status,"running");
+    set.run(thread,turn,"inProgress");
+    const fresh=await rpc("spawn_agent",{cwd,task:"new assignment",name:"fresh"});
+    assert.ok(["running","starting","completed"].includes(fresh.status));
+    const result=await rpc("wait_agent",{waitForAll:true,agentIds:[paused.agentId,fresh.agentId]});
+    assert.deepEqual(result.agents.map(a=>a.status),["completed","completed"]);
+    assert.equal((await rpc("list_agents")).agents.find(a=>a.name==="active").status,"running");
+    await rpc("interrupt_agent",{agentId:active.agentId});
+  } finally { db.close(); await app.close(); }
+});
+
 test("parent failure fences queue promotion, pending sends and stale calls without stopping a sibling chat", async()=>{
   const {DatabaseSync}=await import("node:sqlite");
   const thread=randomUUID(), other=randomUUID(), turn=randomUUID();
