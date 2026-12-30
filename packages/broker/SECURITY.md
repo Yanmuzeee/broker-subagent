@@ -189,7 +189,9 @@ it reads only that turn's status by ID from Codex's
 transcripts or message bodies, scan other conversations, or send host state to
 a provider.
 
-This check grants no additional filesystem or Codex permissions, adds no
+An interruption without a completion time from the socket needs independent
+confirmation from the history index. Loss of the observer alone never proves
+that a turn stopped. This check grants no additional filesystem or Codex permissions, adds no
 models or routes, and starts no network service.
 
 ## Interruption

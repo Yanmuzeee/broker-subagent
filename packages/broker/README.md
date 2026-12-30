@@ -199,7 +199,7 @@ summaries use English; the controller replies in the conversation language.
 
 - A terminal `failed` or `interrupted` status cancels workers, queued tasks and follow-ups from that controller turn. Terminals marked `keepBackground: true` are preserved. Resuming the conversation requires an explicit follow-up to restart work.
 - Retries and normal completion leave workers running. A closed desktop window or SSH disconnect alone does not establish failure on the remote host.
-- While work is pending, Broker checks the exact host thread and turn. Loss of a previously working status source holds queued starts for up to 30 seconds. Recovery releases the hold. Sustained loss cancels work. Hosts that never supplied status retain manual stopping without a timeout.
+- If the status channel goes quiet after confirming a running turn, active workers continue and new starts wait (`waiting_for_controller`). A new dispatch or follow-up rechecks the same turn. While status remains unknown, new messages return `controller_unavailable` without delivery. Recovery releases pending work and never restarts stopped assignments. Hosts without status support retain manual stopping.
 - Broker uses the private local Codex socket where available and can look up status in the local `thread_history_1.sqlite` in read-only mode. It never reads message bodies, wakes the controller or calls a model for this check. See [Security](SECURITY.md).
 
 ## Scopes and coordination

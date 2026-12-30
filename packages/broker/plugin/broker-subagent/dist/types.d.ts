@@ -52,7 +52,7 @@ export interface RouteView {
     default: boolean;
 }
 export type CheckStage = "type_checking" | "testing" | "linting";
-export type AgentStage = CheckStage | "processing" | "reasoning" | "writing" | "executing" | "exploring" | "editing" | "building" | "checking_changes" | "searching" | "queued" | "starting" | "retrying" | "compacting" | "waiting_for_review" | "waiting_for_dependencies" | "waiting_for_files" | "waiting_for_follow_up" | "waiting_for_approval" | "waiting_for_command_approval" | "waiting_for_file_approval" | "waiting_for_permission_approval" | "waiting_for_input";
+export type AgentStage = CheckStage | "processing" | "reasoning" | "writing" | "executing" | "exploring" | "editing" | "building" | "checking_changes" | "searching" | "queued" | "starting" | "retrying" | "compacting" | "waiting_for_review" | "waiting_for_dependencies" | "waiting_for_files" | "waiting_for_follow_up" | "waiting_for_controller" | "waiting_for_approval" | "waiting_for_command_approval" | "waiting_for_file_approval" | "waiting_for_permission_approval" | "waiting_for_input";
 export interface AgentSnapshot {
     agentId: string;
     route: string;

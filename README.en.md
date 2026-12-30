@@ -141,7 +141,7 @@ the first dispatch's `role` and `sandbox` for effective permissions.
 - `$broker-off` (qualified as `$broker-subagent:broker-off`) disables Broker for this chat.
 - **During work**, steer with `broker on` to ask the controller to replan and dispatch independent parts of the current task. Steer with `broker off` to stop this chat’s workers and have the controller check partial work and continue solo.
 - **At idle**, a standalone switch only changes state. It never starts or resumes work. Attached tasks continue in the selected mode. Review the three commands in `/hooks` again after updating to `broker-hooks` 0.1.2.
-- If the controller turn fails or is interrupted, Broker cancels that turn's workers only from confirmed status or confirmed status-channel loss; see [parent failure status](packages/broker/README.md#parent-failure-status).
+- Broker cancels workers on confirmed controller failure or interruption. Status outages hold new dispatches. See [parent failure status](packages/broker/README.md#parent-failure-status).
 
 Ultra mode always disables Broker. If an explicit on request stays off, confirm
 `broker-hooks@broker-subagent` is installed and trusted in `/hooks`.

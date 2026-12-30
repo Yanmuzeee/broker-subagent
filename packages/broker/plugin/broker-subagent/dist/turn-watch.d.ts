@@ -15,10 +15,9 @@ export declare class TurnWatch {
     readonly interested: () => boolean;
     readonly changed: () => void;
     readonly retired: () => void;
-    readonly now: () => number;
     get stopped(): boolean;
     get holding(): boolean;
-    constructor(source: Pick<TurnSource, "read" | "close">, interested: () => boolean, changed: () => void, retired: () => void, now?: () => number);
+    constructor(source: Pick<TurnSource, "read" | "close">, interested: () => boolean, changed: () => void, retired: () => void);
     refresh(): Promise<void>;
     close(): void;
 }
