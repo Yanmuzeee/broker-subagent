@@ -5,6 +5,7 @@ export type DispatchGuard = (() => void) & {
     turnId?: string;
     watch?: TurnWatch;
 };
+export declare const HOOK_RECOVERY = "No switch confirmation for this turn. Do not poll or claim a change. Check broker-hooks in /hooks and reload the host configuration before retrying.";
 export declare function resolveMode(thread: string, turn: string, effort: unknown): {
     enabled: boolean;
     blockedBy: string | undefined;

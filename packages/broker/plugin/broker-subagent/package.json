@@ -1,6 +1,6 @@
 {
   "name": "broker-subagent",
-  "version": "0.2.28",
+  "version": "0.2.29",
   "description": "Run Codex subagents across configured model providers",
   "type": "module",
   "license": "MIT",

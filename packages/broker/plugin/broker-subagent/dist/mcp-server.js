@@ -1,6 +1,6 @@
 import { MAX_BATCH_SIZE } from "./types.js";
 import { readFileSync } from "node:fs";
-import { dispatchGuard, resolveMode } from "./conversation.js";
+import { dispatchGuard, HOOK_RECOVERY, resolveMode } from "./conversation.js";
 import { ROLES } from "#shared/coordination/handoff";
 import { TASK_EXTENSION, TASK_PROTOCOL, WaitTasks } from "./wait-tasks.js";
 import { PARALLEL_GOALS, WAIT_GUIDANCE } from "./delegation.js";
@@ -64,7 +64,7 @@ const TOOLS = [
     {
         name: "routes",
         title: "Check Broker status and routes",
-        description: "Check live enabled and blockedBy for an explicit control or a current-turn opt-in reminder. Skip routine checks on Ultra. Past reminders do not apply. For setup, verify the default model, available and maxAccess. Check effective sandbox on dispatch. No provider call.",
+        description: "Check live enabled and blockedBy for an explicit control or a current-turn opt-in reminder. Skip routine checks on Ultra. Ignore past reminders. On hook_unconfirmed, report the issue once and continue solo without polling. For setup, verify the default model, available and maxAccess. Check effective sandbox on dispatch. No provider call.",
         inputSchema: NO_ARGUMENTS,
         annotations: {
             readOnlyHint: true,
@@ -403,7 +403,10 @@ export class BrokerMcpServer {
                 case "routes":
                     if (session)
                         await teams.settleStops(session, controller.signal);
-                    return toolSuccess({ ...teams.summary(session), capacity: teams.capacity(session), brokerVersion: BROKER_RELEASE, parentDelivery: await parentCapability(), enabled: mode.enabled, blockedBy: mode.blockedBy ?? null, sessionKnown: !!session, collaboration: ["context", "team_message", "progress", "dependencies", "ownership", "reuse", "async_notices", "live_activity", "queued_send", "host_workspace_access", "controller_interrupt", "controller_failure_stop", "persistent_teams", "milestones", "event_progress", "mailbox_wait", "roles", "scoped_context", "delivery_review", "early_mail", "terminal_tracking", "worker_health", "idle_release", "paged_reports", "text_first_updates", "native_parent_mail", "team_deltas", "unread_results", "live_snapshots", "steered_goals", "review_receipts", "native_mail_wait"], routes: broker.routes(), maxConcurrentAgents: broker.config.maxConcurrentAgents });
+                    return toolSuccess({ enabled: mode.enabled, blockedBy: mode.blockedBy ?? null,
+                        ...(mode.blockedBy === "hook_unconfirmed" ? { recovery: HOOK_RECOVERY } : {}),
+                        sessionKnown: !!session, brokerVersion: BROKER_RELEASE, ...teams.summary(session), capacity: teams.capacity(session),
+                        parentDelivery: await parentCapability(), collaboration: ["context", "team_message", "progress", "dependencies", "ownership", "reuse", "async_notices", "live_activity", "queued_send", "host_workspace_access", "controller_interrupt", "controller_failure_stop", "persistent_teams", "milestones", "event_progress", "mailbox_wait", "roles", "scoped_context", "delivery_review", "early_mail", "terminal_tracking", "worker_health", "idle_release", "paged_reports", "text_first_updates", "native_parent_mail", "team_deltas", "unread_results", "live_snapshots", "steered_goals", "review_receipts", "native_mail_wait"], routes: broker.routes(), maxConcurrentAgents: broker.config.maxConcurrentAgents });
                 case "spawn_agent":
                     return await reply(await this.#spawnAgent(args, controller.signal, host, teams, session, dispatchGuard(session, mode)));
                 case "send":

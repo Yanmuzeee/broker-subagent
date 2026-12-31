@@ -164,7 +164,7 @@ function main() {
   if (args.update) {
     if (args.migrate || args.ref || args.local) throw Error("Run --update separately.");
     check(codex(["marketplace","upgrade",name]));
-    console.log("Marketplace checked. Verify the loaded version and existing route's maxAccess with $broker status.");
+    console.log("Marketplace checked. In an existing chat verify $broker status. For hook_unconfirmed, review /hooks and reload the host configuration after active work finishes. Never treat a failed check as a successful switch.");
     return;
   }
   if ((args.local && args.ref) || (!args.local && ref !== "stable" && !/^dist-v\d+\.\d+\.\d+$/.test(ref))) {
