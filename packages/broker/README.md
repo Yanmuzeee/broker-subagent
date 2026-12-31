@@ -161,16 +161,19 @@ in the same turn.
 - The controller verifies the result with `routes` (`enabled`, `blockedBy`,
   `sessionKnown`) and continues the task. Controls are chat messages, so the
   main model writes the confirmation.
-- **Ultra always suspends Broker.** Leaving Ultra restores the previous
-  preference; trying to enable during Ultra has no deferred effect. Turning off
-  still works.
+- **Ultra uses native delegation.** Ordinary prompts skip the Broker reminder when
+  the local index shows Ultra. Codex can still show cached tool definitions.
+  Explicit status, collecting old reports and stopping workers remain available.
+  New starts, sends and dependency releases are blocked. Leaving Ultra restores
+  the previous preference. Enabling during Ultra has no deferred effect. Turning
+  off still works.
 - If host effort is unavailable, Broker stays off with
   `blockedBy: "unknown_effort"`. Without a verified thread identity,
   `sessionKnown` is false and Broker cannot be enabled.
 - Enabled conversations keep their mode across compaction, restart and resume
   on the same machine and account.
 - Start a message with `broker on` or `broker off`. Review the three commands
-  in `/hooks` after upgrading to `broker-hooks` 0.1.2. A long tool call may
+  in `/hooks` after upgrading to `broker-hooks` 0.1.3. A long tool call may
   delay processing until Codex accepts the steer into the active turn.
 - **Steer on** asks the controller to replan remaining work and dispatch useful
   independent parts immediately. The controller chooses the split.

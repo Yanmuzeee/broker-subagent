@@ -1,4 +1,31 @@
+import { lstatSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { submitControl } from "./hook-control.js";
+// UserPromptSubmit omits effort. The index can silence a hint, never grant access.
+async function ultraHint(thread) {
+    const home = process.env.CODEX_SQLITE_HOME || process.env.CODEX_HOME || path.join(homedir(), ".codex");
+    if (!path.isAbsolute(home))
+        return false;
+    const file = path.join(home, "state_5.sqlite");
+    try {
+        const info = lstatSync(file);
+        if (!info.isFile() || (process.getuid && info.uid !== process.getuid()))
+            return false;
+        const { DatabaseSync } = await import("node:sqlite");
+        const db = new DatabaseSync(file, { readOnly: true });
+        try {
+            const row = db.prepare("SELECT reasoning_effort FROM threads WHERE id = ?").get(thread);
+            return row?.reasoning_effort === "ultra";
+        }
+        finally {
+            db.close();
+        }
+    }
+    catch {
+        return false;
+    }
+}
 // Keep this package self-contained. Detailed, evolving guidance lives in the core MCP and skills.
 function delegationHint(steered) {
     return steered
@@ -55,6 +82,9 @@ async function run() {
     if (typeof input.turn_id !== "string" || !input.turn_id)
         return;
     const submission = submitControl(input.session_id, input.turn_id, command);
+    // Rotate the generation even on silent turns to fence old queued starts.
+    if (!command && await ultraHint(input.session_id))
+        return;
     // Only fixed wording enters developer context. A pre-check describes intent,
     // never a successful change before the live routes result is known.
     const intent = command === "on" ? "enable Broker for this chat and verify it"
@@ -84,7 +114,7 @@ async function run() {
             "Never claim activation without checking. This control alone starts no work. Never resume past tasks.");
     }
     else if (submission !== "off") {
-        output("Broker opt-in exists. Ultra always disables Broker. Honor opt-outs and never automatically resume stopped work. " +
+        output("Broker opt-in exists. This reminder applies only to this turn. On Ultra, skip routine Broker checks and use native delegation only. Honor opt-outs and never automatically resume stopped work. " +
             "Only when enabled, use the configured default worker after one live routes.enabled check this turn. " +
             delegationHint(submission === "steered"));
     }

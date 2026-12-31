@@ -113,7 +113,12 @@ and trust them in `/hooks`; review again if the package changes.
   independently of the worker data directory. On Windows, keep these paths
   private through profile ACLs. POSIX file modes apply only on POSIX hosts.
 - **Switch state:** the `UserPromptSubmit` hook inspects submitted text for
-  explicit controls without storing or forwarding that text. It stores a
+  explicit controls without storing or forwarding that text. For ordinary
+  messages it queries only the current thread's reasoning effort in
+  `state_5.sqlite` read-only under `CODEX_SQLITE_HOME` or the Codex home.
+  This hint can suppress reminders, never grant access. A missing or stale
+  index may affect reminders. Tool calls still use live Codex metadata.
+  It stores a
   hashed turn ID even while off to recognize subsequent steering. A steered
   off writes a fresh local stop token. The opt-in generation and confirmation live under
   `~/.local/state/mixagents-broker/enabled/<sha256(thread)>` (mode 0600,

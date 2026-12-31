@@ -140,10 +140,10 @@ the first dispatch's `role` and `sandbox` for effective permissions.
 - `$broker-status` (or bare `$broker`; qualified: `$broker-subagent:broker-status` / `$broker-subagent:broker`) checks status.
 - `$broker-off` (qualified as `$broker-subagent:broker-off`) disables Broker for this chat.
 - **During work**, steer with `broker on` to ask the controller to replan and dispatch independent parts of the current task. Steer with `broker off` to stop this chat’s workers and have the controller check partial work and continue solo.
-- **At idle**, a standalone switch only changes state. It never starts or resumes work. Attached tasks continue in the selected mode. Review the three commands in `/hooks` again after updating to `broker-hooks` 0.1.2.
+- **At idle**, a standalone switch only changes state. It never starts or resumes work. Attached tasks continue in the selected mode. Review the three commands in `/hooks` again after updating to `broker-hooks` 0.1.3.
 - Broker cancels workers on confirmed controller failure or interruption. Status outages hold new dispatches. See [parent failure status](packages/broker/README.md#parent-failure-status).
 
-Ultra mode always disables Broker. If an explicit on request stays off, confirm
+Ultra uses native delegation and skips routine Broker checks by default. You can still request status, collect previous results or stop existing workers. Leaving Ultra restores the previous preference. If an explicit on request stays off, confirm
 `broker-hooks@broker-subagent` is installed and trusted in `/hooks`.
 
 ### Windows limitations and troubleshooting
