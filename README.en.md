@@ -143,8 +143,7 @@ the first dispatch's `role` and `sandbox` for effective permissions.
 - **At idle**, a standalone switch only changes state. It never starts or resumes work. Attached tasks continue in the selected mode. Review the three commands in `/hooks` again after updating to `broker-hooks` 0.1.3.
 - Broker cancels workers on confirmed controller failure or interruption. Status outages hold new dispatches. See [parent failure status](packages/broker/README.md#parent-failure-status).
 
-Ultra uses native delegation and skips routine Broker checks by default. You can still request status, collect previous results or stop existing workers. Leaving Ultra restores the previous preference. If an explicit on request stays off, confirm
-`broker-hooks@broker-subagent` is installed and trusted in `/hooks`.
+Ultra uses native delegation and skips routine Broker checks by default. You can still request status, collect previous results or stop existing workers. Leaving Ultra restores the previous preference. If `blockedBy` is `hook_unconfirmed`, check `/hooks` and reload the configuration in the host serving the original conversation. Verify the switch there before relying on it.
 
 ### Windows limitations and troubleshooting
 

@@ -161,6 +161,10 @@ in the same turn.
 - The controller verifies the result with `routes` (`enabled`, `blockedBy`,
   `sessionKnown`) and continues the task. Controls are chat messages, so the
   main model writes the confirmation.
+- `blockedBy: "hook_unconfirmed"` means the switch has no confirmation for
+  this turn. Report it once and continue solo. Review `/hooks` and reload
+  configuration on the live Codex host before checking again in the same
+  chat. A verified off turn has `blockedBy: null`.
 - **Ultra uses native delegation.** Ordinary prompts skip the Broker reminder when
   the local index shows Ultra. Codex can still show cached tool definitions.
   Explicit status, collecting old reports and stopping workers remain available.

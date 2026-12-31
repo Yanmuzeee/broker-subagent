@@ -93,6 +93,7 @@ route 只通过环境变量名引用凭据，禁止内联凭据。`envKey` 指�
 每个对话默认关闭 Broker，同一目录下的新对话也一样。可单独发送 `$broker-on`、`$broker-off`、`$broker-status`，也可放在任务消息中；单发 `$broker` 查询状态。客户端提交聊天文本时，也支持 `$broker on|off|status`、`/broker on|off|status`、`/broker-on|off|status` 和 `/broker/on|off|status`；单独发送「开启子代理」「关闭子代理」「查看子代理状态」也可生效。要用作字面示例，请放在代码块或引号中。带有任务的 `$broker-on` 会在同一轮继续处理任务。
 
 - 主模型通过 `routes`（`enabled`、`blockedBy`、`sessionKnown`）核实结果并继续任务。开关是聊天消息，确认回复由主模型生成。
+- `blockedBy: "hook_unconfirmed"` 表示当前轮次没有开关确认。不要反复查询或声称切换成功。检查 `/hooks` 和当前主机配置，按[旧对话验证步骤](../../docs/release.md#旧对话验证)恢复。正常关闭时 `blockedBy` 为 `null`。
 - **Ultra 使用原生协作。** 本地索引显示 Ultra 时，普通消息不再注入 Broker 提示。Codex 仍可能显示缓存的工具定义。可显式查询状态、收取报告或停止旧任务，禁止新派发、追问和放行依赖。离开 Ultra 后恢复此前的开关偏好。在 Ultra 下尝试开启不会延迟生效，关闭仍有效。
 - 无法验证主会话思考强度时，Broker 保持关闭，`blockedBy` 为 `"unknown_effort"`。缺少有效对话身份时 `sessionKnown` 为 false，无法开启。
 - 已开启的对话在同一机器和账号下压缩、重启、恢复后保持开关状态。

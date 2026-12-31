@@ -70,9 +70,10 @@ test("denied activation is neither revisited in the same turn nor persisted", ()
   assert.equal(submitControl(ultra, "turn-1"), "off");
   assert.equal(submitControl(ultra, "turn-1", "status"), "off");
   assert.equal(submitControl(ultra, "turn-1", "on"), "off");
-  assert.equal(resolveMode(ultra, "turn-1", "max").enabled, false);
+  assert.equal(resolveMode(ultra, "turn-1", "max").blockedBy, "activation_denied");
   assert.equal(submitControl(ultra, "turn-1", "off"), "steered-off");
   assert.equal(resolveMode(ultra, "turn-1", "max").enabled, false);
+  assert.equal(resolveMode(ultra, "turn-1", "max").blockedBy, undefined);
   assert.equal(submitControl(ultra, "turn-2"), "off");
   assert.equal(resolveMode(ultra, "turn-2", "max").enabled, false);
   assert.equal(submitControl(ultra, "turn-2", "on"), "steered");
@@ -142,6 +143,7 @@ test("stop blocks pending activation in its turn and stale stops do not cross tu
   assert.equal(submitControl(pending, "turn-1"), "steered");
   const blocked = resolveMode(pending, "turn-1", "max");
   assert.equal(blocked.enabled, false);
+  assert.equal(blocked.blockedBy, "controller_stopped");
   assert.throws(() => dispatchGuard(pending, blocked), { code: "broker_disabled" });
   assert.equal(submitControl(pending, "turn-2"), "off");
   assert.equal(resolveMode(pending, "turn-2", "max").enabled, false);

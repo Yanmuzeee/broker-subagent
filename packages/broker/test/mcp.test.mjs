@@ -800,6 +800,28 @@ test("standalone commands accept skill mentions and preserve state after a new t
   } finally { await app.close(); }
 });
 
+test("routes distinguishes stale or missing hook confirmations from a verified off turn",async()=>{
+  const app=await launchServer({enabled:[]});
+  try {
+    const status=async (turn,effort="high")=>(await app.client.request("tools/call",{
+      name:"routes",arguments:{},_meta:envelope("chat",effort,turn),
+    })).structuredContent;
+    assert.equal((await status("missing")).blockedBy,"hook_unconfirmed");
+    await submit(app.root,"chat","broker on",{turn_id:"first"});
+    assert.equal((await status("first")).enabled,true);
+    assert.equal((await status("next","ultra")).blockedBy,"ultra");
+    const stale=await status("next");
+    assert.equal(stale.enabled,false);
+    assert.equal(stale.blockedBy,"hook_unconfirmed");
+    assert.match(stale.recovery,/Do not poll/);
+    assert.ok(JSON.stringify(stale).slice(0,130).includes("hook_unconfirmed"));
+    await submit(app.root,"chat","broker off",{turn_id:"next"});
+    assert.equal((await status("next")).blockedBy,null);
+    assert.equal((await status("next")).enabled,false);
+    assert.equal((await status("later")).blockedBy,"hook_unconfirmed");
+  } finally { await app.close(); }
+});
+
 test("Ultra and unknown host effort block activation even if task metadata requests max", async () => {
   const app=await launchServer({enabled:[],onElicitation:approve});
   const call=async (name,effort,turn="test-turn") => (await app.client.request("tools/call",{

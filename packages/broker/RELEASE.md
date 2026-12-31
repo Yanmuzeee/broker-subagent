@@ -1,14 +1,12 @@
-## Ultra 下默认静默，保留旧任务收尾
+## 旧对话开关诊断与恢复
 
-- 检测到 Ultra 时，普通消息和中途追加都不再注入 Broker 派发提示。显式开关和状态查询仍可用。
-- 可收取旧报告或停止子代理。新派发、追加工作和放行依赖仍受实时权限检查。切回普通模式保留原开关偏好。
-- Codex 可能继续显示缓存的工具。开关钩子只读查询当前对话的思考强度。索引不可用时仍可能看到提示。
-
-升级后请在 `/hooks` 重新审核 `broker-hooks` 0.1.3 的原有三条命令。
+- 当前轮次没有收到开关钩子的确认时，状态开头会显示 `hook_unconfirmed` 和恢复提示。正常关闭与钩子未生效可以直接区分。
+- 在原对话中检查实际加载的版本。已授权的钩子仍未生效时，在承载该对话的 Codex 进程重新加载配置。详见[旧对话验证](https://github.com/Yanmuzeee/broker-subagent/blob/main/docs/release.md#旧对话验证)。
+- 沿用 `broker-hooks` 0.1.3。新增真实 Codex 回归测试，覆盖旧对话的开关恢复、运行中重载和手动停止。
 
 ## Codex
 
-Broker 0.2.28 skips routine delegation reminders on Ultra while keeping explicit controls, prior reports and worker cancellation available. Codex can still display cached tools. The submission hook checks only the current thread's indexed effort, read-only. Live host metadata still controls dispatch. Review the three existing commands in `/hooks` after upgrading to `broker-hooks` 0.1.3.
+Broker 0.2.29 reports missing per-turn switch confirmation separately from a verified off state. Check hook trust and reload the live host configuration before retrying. Existing hooks remain at 0.1.3.
 
 Install the prebuilt Git marketplace on each Codex host.
 

@@ -55,6 +55,9 @@ Dispatch gating:
 - MCP discovery can span turns and lacks effort. Keep the catalog stable so
   other chats and pending reports remain available. The submission hook may
   suppress a reminder, but only live host metadata can authorize dispatch.
+- A matching opt-in marker or off-turn hash confirms submission for the
+  current turn. A stale or missing marker blocks dispatch with
+  `hook_unconfirmed`. A listed trust flag alone cannot confirm execution.
 - A fresh confirmation generation fences prior queued work. An explicit stop
   marker blocks pending work from that turn. A manual stop of an active
   controller turn interrupts this chat's workers and cancels queued jobs and

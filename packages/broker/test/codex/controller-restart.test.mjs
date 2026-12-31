@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -384,6 +385,57 @@ test("a fresh user can install, opt in, delegate to a configured route and switc
     await app?.close();
     await mock.close();
     await rm(home,{recursive:true,force:true,maxRetries:8});
+  }
+});
+
+test("an existing chat recovers from stale hook trust and a real controller stop closes its worker", {timeout:90000},async()=>{
+  const home=await realpath(await mkdtemp(path.join(tmpdir(),"broker-reload-")));
+  const workspace=path.join(home,"project");
+  const routes={name:"routes",args:{}},plan=[];
+  const mock=await startMockProvider(()=>plan.shift());
+  let app;
+  try {
+    app=await installFixture(home,workspace,mock);
+    const hooks=(await app.rpc("hooks/list",{cwds:[workspace]})).data[0].hooks;
+    const edit=(stale,reloadUserConfig)=>app.rpc("config/batchWrite",{reloadUserConfig,edits:hooks.map(h=>({
+      keyPath:'hooks.state."'+h.key+'".trusted_hash',mergeStrategy:"replace",
+      value:stale ? h.currentHash.split("/")[0]+"/sha256:"+"0".repeat(64) : h.currentHash,
+    }))});
+    await edit(true,true);
+    const threadId=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
+    await edit(false,false);
+    plan.push(routes);
+    const [missed]=await app.turn(threadId,"$broker-on");
+    assert.equal(missed.enabled,false);
+    assert.equal(missed.blockedBy,"hook_unconfirmed");
+    await app.rpc("config/batchWrite",{edits:[],reloadUserConfig:true});
+    plan.push(routes,{name:"spawn_agent",args:{cwd:workspace,role:"explorer",task:"[[mock:thinking]] reload-worker"}});
+    const [on,job]=await app.turn(threadId,"$broker-on start a worker");
+    assert.equal(on.enabled,true);
+    assert.ok(job.agentId);
+    const active=await mock.waitFor(r=>r.path==="/worker/responses"&&r.userText.includes("reload-worker"),10000,"live worker");
+    plan.push({hold:true});
+    const {turn}=await app.rpc("turn/start",{threadId,input:[{type:"text",text:"stop fixture",text_elements:[]}],effort:"high"});
+    await mock.waitFor(r=>r.path==="/controller/responses"&&r.userText.includes("stop fixture"),10000,"live controller");
+    await app.rpc("config/batchWrite",{edits:[],reloadUserConfig:true});
+    const {data}=await app.rpc("thread/turns/list",{threadId,limit:1,sortDirection:"desc",itemsView:"notLoaded"});
+    assert.equal(data[0].id,turn.id);
+    assert.equal(data[0].status,"inProgress");
+    assert.ok(!active.closed);
+    await app.rpc("turn/interrupt",{threadId,turnId:turn.id});
+    const hash=s=>createHash("sha256").update(s).digest("hex");
+    const stop=path.join(home,".local","state","mixagents-broker","enabled",hash(threadId)+".stop");
+    for(let i=0;i<120&&!active.closed;i++)await new Promise(resolve=>setTimeout(resolve,50));
+    assert.equal(await readFile(stop,"utf8"),hash(turn.id));
+    assert.equal(active.closed,true);
+    plan.push(routes);
+    const [off]=await app.turn(threadId,"$broker-off");
+    assert.equal(off.enabled,false);
+    assert.equal(off.blockedBy,null);
+    assert.equal(off.capacity.running+off.capacity.queued,0);
+    assert.equal(mock.responseRequests().filter(r=>r.path==="/worker/responses").length,1);
+  } finally {
+    await app?.close();await mock.close();await rm(home,{recursive:true,force:true,maxRetries:5});
   }
 });
 

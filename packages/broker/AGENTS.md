@@ -3,7 +3,7 @@
 - Keep `src/delegation.ts`, `src/switch.ts`, `src/mcp-server.ts` and `plugin/broker-subagent/skills/broker/SKILL.md` aligned on mid-turn delegation and controller verification.
 - Keep the three command shortcuts in `plugin/broker-subagent/skills/` explicit-only and aligned with `src/switch.ts`. They must never write conversation state.
 - Keep `examples/codex-delegation.md` opt-in per conversation. Never require a minimum worker count.
-- Only `src/switch.ts` may request opt-in from explicit user controls, including inline commands. Keep `src/hook-control.ts` and `src/conversation.ts` fail-closed for Ultra and missing host effort. Never store prompt text or use the hook's effort hint to grant access.
+- Only `src/switch.ts` may request opt-in from explicit user controls, including inline commands. Keep `src/hook-control.ts` and `src/conversation.ts` fail-closed for Ultra and missing host effort. Never authorize a stale turn or use the hook's effort hint to grant access.
 - Keep `src/mcp-server.ts`, `src/teams.ts` and `src/app-server.ts` gated through dispatch, queue promotion and follow-ups. Only explicit urgent sends may steer workers. A steered off must stop only that chat’s workers. Idle controls must never resume work.
 - Keep role and dependency validation in `src/teams.ts` and `../shared/coordination/handoff.ts`. Never release unresolved handoffs without explicit controller acceptance.
 - Keep `src/mailbox.ts` and `../shared/coordination/reports.ts` controller-scoped. Redact before slicing. No worker text in privileged notices. Never release dependencies on queue acceptance alone.
@@ -29,4 +29,4 @@
 - Keep npm versions aligned with their Codex `<name>-<version>` manifests. Version the hooks independently.
 - Build the core and `plugin/broker-hooks/` with separate entry points. Never load core files from a trusted hook.
 - Preserve the private local protocol in `src/control-state.ts` and `src/notice-path.ts` across upgrades of either package.
-- Keep `scripts/release.mjs` and `scripts/install.mjs` aligned with both plugin IDs. Never auto-trust hooks, write secrets or restart active conversations.
+- Keep `scripts/release.mjs` and `scripts/install.mjs` aligned with both plugin IDs. Never auto-trust hooks, store prompts or secrets, or restart active conversations.
