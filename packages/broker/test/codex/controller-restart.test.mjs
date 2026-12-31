@@ -51,8 +51,8 @@ async function controller(home, workspace, installed = false) {
       return o.result;
     }
   }
-  async function turn(threadId,text,additionalInput,expected="completed") {
-    const {turn:started}=await rpc("turn/start",{threadId,input:[{type:"text",text,text_elements:[]}],effort:"high"});
+  async function turn(threadId,text,additionalInput,expected="completed",effort="high") {
+    const {turn:started}=await rpc("turn/start",{threadId,input:[{type:"text",text,text_elements:[]}],effort});
     const results=[];
     let steerId,steered=false;
     for (;;) {
@@ -273,6 +273,40 @@ test("a steered independent goal can start before the original worker finishes",
   } finally {
     await app?.close();await mock.close();await rm(home,{recursive:true,force:true});
   }
+});
+
+test("Ultra omits ordinary Broker hints, preserves explicit controls and restores a prior opt-in", {timeout:60000}, async()=>{
+  const home=await realpath(await mkdtemp(path.join(tmpdir(),"broker-effort-")));
+  const workspace=path.join(home,"project");
+  const hints=[];
+  const mock=await startMockProvider(record=>{
+    const input=record.body.input;
+    if(input.at(-1)?.type==="function_call_output")return;
+    const latest=input.findLastIndex(item=>item.role==="user");
+    const context=JSON.stringify(input.slice(latest+1).filter(item=>item.role==="developer"));
+    hints.push(context);
+    if (/routes/.test(context) && /Broker/.test(context)) return {name:"routes",args:{}};
+  });
+  let app;
+  try {
+    await mkdir(workspace);
+    await configure(home,workspace,mock);
+    app=await controller(home,workspace);
+    const thread=(await app.rpc("thread/start",{cwd:workspace,ephemeral:false,sandbox:"workspace-write"})).thread.id;
+    const turn=(text,effort)=>app.turn(thread,text,undefined,"completed",effort);
+    const [on]=await turn("$broker-on","high");
+    assert.equal(on.enabled,true);
+    for(const text of ["continue","another goal"]) {
+      assert.deepEqual(await turn(text,"ultra"),[]);
+      assert.doesNotMatch(hints.at(-1),/Broker opt-in|replan|routes.enabled|Broker is OFF/);
+    }
+    const [status]=await turn("$broker status","ultra");
+    assert.equal(status.blockedBy,"ultra");
+    assert.equal(status.enabled,false);
+    const [back]=await turn("continue outside Ultra","high");
+    assert.equal(back.enabled,true);
+    assert.equal(mock.responseRequests().filter(r=>r.path==="/worker/responses").length,0);
+  } finally {await app?.close();await mock.close();await rm(home,{recursive:true,force:true});}
 });
 
 // A new user's local install. No hand-written MCP config, global AGENTS.md,

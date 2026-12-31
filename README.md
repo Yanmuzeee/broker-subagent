@@ -86,10 +86,10 @@ try { codex } finally {
 - `$broker-status`（或单独发送 `$broker`；完整写法：`$broker-subagent:broker-status` / `$broker-subagent:broker`）：查询状态。
 - `$broker-off`（完整写法 `$broker-subagent:broker-off`）关闭本对话的 Broker。
 - **工作中直接引导**时，发送 `broker on` 让主模型重新规划当前任务，主动派发适合并行的部分。发送 `broker off` 让程序停止本对话的子代理，主模型核对已完成的工作后独立继续。
-- **空闲时**单发开关只切换状态，不会启动或恢复任务。带上任务则按新状态继续处理。更新到 `broker-hooks` 0.1.2 后请在 `/hooks` 重新审核三条命令。
+- **空闲时**单发开关只切换状态，不会启动或恢复任务。带上任务则按新状态继续处理。更新到 `broker-hooks` 0.1.3 后请在 `/hooks` 重新审核三条命令。
 - 主会话轮次确认失败或中断时，Broker 取消该轮次的子代理。暂时无法核实状态时，只暂停新派发。详见[主会话失败状态](packages/broker/README.zh-CN.md#主会话失败状态)。
 
-Ultra 模式始终停用 Broker。若显式开启后仍为关闭，请确认 `broker-hooks@broker-subagent` 已安装且已在 `/hooks` 中信任。
+Ultra 下普通消息默认静默，使用 Codex 原生协作。可显式查状态、收取旧任务结果或停止旧任务。切回普通模式后恢复此前的开关偏好。若显式开启后仍为关闭，请确认 `broker-hooks@broker-subagent` 已安装且已在 `/hooks` 中信任。
 
 ### Windows 限制与排查
 

@@ -1,14 +1,14 @@
-## 修复主对话仍在运行时误停子代理的问题
+## Ultra 下默认静默，保留旧任务收尾
 
-- 暂时查不到主对话状态时，已运行的子代理继续工作，新派发等待。状态恢复后同一轮即可继续派发。
-- 跨进程查询返回中断但缺少结束时间时，Broker 会核实本地轮次记录。
-- 手动停止、工作中关闭 Broker 和确定的主对话失败仍会取消相关工作。已停止的任务不会自动重启。
+- 检测到 Ultra 时，普通消息和中途追加都不再注入 Broker 派发提示。显式开关和状态查询仍可用。
+- 可收取旧报告或停止子代理。新派发、追加工作和放行依赖仍受实时权限检查。切回普通模式保留原开关偏好。
+- Codex 可能继续显示缓存的工具。开关钩子只读查询当前对话的思考强度。索引不可用时仍可能看到提示。
 
-沿用 `broker-hooks` 0.1.2，无须重新信任已审核的同版本钩子。
+升级后请在 `/hooks` 重新审核 `broker-hooks` 0.1.3 的原有三条命令。
 
 ## Codex
 
-Broker 0.2.27 keeps active workers running through status outages. New starts wait for confirmation of the same turn. An interruption without an end time needs corroboration. Manual stops, mid-turn off and confirmed failures still cancel work. Recovery never replays stopped tasks. The hooks package is unchanged at 0.1.2.
+Broker 0.2.28 skips routine delegation reminders on Ultra while keeping explicit controls, prior reports and worker cancellation available. Codex can still display cached tools. The submission hook checks only the current thread's indexed effort, read-only. Live host metadata still controls dispatch. Review the three existing commands in `/hooks` after upgrading to `broker-hooks` 0.1.3.
 
 Install the prebuilt Git marketplace on each Codex host.
 

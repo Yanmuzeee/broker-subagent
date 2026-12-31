@@ -811,6 +811,7 @@ test("Ultra and unknown host effort block activation even if task metadata reque
     assert.equal((await call("routes","ultra")).blockedBy,"ultra");
     assert.equal((await call("spawn_agent","ULTRA")).code,"broker_ultra");
     assert.equal((await call("send","ultra")).code,"broker_ultra");
+    assert.equal((await call("release_dependency","ultra")).code,"broker_ultra");
     assert.equal((await call("routes","max")).enabled,false);
     await submit(app.root,"id","other",{turn_id:"next"});
     assert.equal((await call("routes","max","next")).enabled,false);
@@ -821,6 +822,34 @@ test("Ultra and unknown host effort block activation even if task metadata reque
     await assert.rejects(access(app.dataDir),{code:"ENOENT"});
   } finally {await app.close();}
 });
+
+test("Ultra stays quiet on ordinary and steered input but can finish previous work", () => crew(2, async ({spawn,app,rpc})=>{
+  const {DatabaseSync}=await import("node:sqlite");
+  const dir=path.join(app.root,".codex");
+  await mkdir(dir,{recursive:true});
+  const db=new DatabaseSync(path.join(dir,"state_5.sqlite"));
+  try {
+    db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, reasoning_effort TEXT); INSERT INTO threads VALUES('one','ultra'),('two','high')");
+    assert.equal((await rpc("routes",{},"two")).enabled,true);
+    const {agents:[running,report]}=await spawn({tasks:[{task:"slow"},{task:"x".repeat(600)+"TAIL"}]});
+    const submitUltra=prompt=>submit(app.root,"one",prompt,{turn_id:"ultra-turn"});
+    const call=async(name,args={})=>(await app.client.request("tools/call",{
+      name,arguments:args,_meta:envelope("one","ultra","ultra-turn"),
+    })).structuredContent;
+    assert.equal(await submitUltra("ordinary"),"");
+    assert.equal(await submitUltra("also check this"),"");
+    assert.match(await submit(app.root,"two","other chat",{turn_id:"other"}),/opt-in exists/);
+    assert.ok((await call("list_agents")).agents.some(a=>a.agentId===running.agentId));
+    const result=await call("wait_agent",{agentIds:[report.agentId]});
+    assert.match((await call("read_report",{reportId:result.agents[0].reportId})).text,/TAIL/);
+    assert.equal((await call("send",{agentId:running.agentId,urgent:true,message:"no"})).code,"broker_ultra");
+    assert.equal((await call("interrupt_agent",{agentId:running.agentId})).agent.status,"interrupted");
+    assert.match(await submitUltra("$broker status"),/routes/);
+    assert.equal((await call("routes")).blockedBy,"ultra");
+    assert.match(await submitUltra("$broker-off"),/take over/);
+    assert.equal(await submitUltra("continue solo"),"");
+  } finally { db.close(); }
+}));
 
 test("switching to Ultra suspends existing opt-in and prevents queued launches", () => crew(1, async ({spawn,wait,app})=>{
   const {agents}=await spawn({tasks:[{task:"delayed first"},{task:"never"}]});
